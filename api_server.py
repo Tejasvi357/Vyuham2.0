@@ -7,7 +7,9 @@ and exposes POST /api/copilot/brief for investigator & Tamil/English customer gu
 
 from __future__ import annotations
 
+import inspect
 import json
+import logging
 import pickle
 import time
 from pathlib import Path
@@ -31,6 +33,57 @@ from vyuham_gemini import GEMINI_MODEL_ID, answer_case_question, generate_copilo
 
 BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(dotenv_path=BASE_DIR / ".env")
+
+
+def _ensure_otel_get_logger_compat() -> None:
+    """Wrap opentelemetry._logs.get_logger when it accepts fewer positional args than FastAPI telemetry passes."""
+    try:
+        from opentelemetry import _logs
+
+        orig_get_logger = getattr(_logs, "get_logger", None)
+        if orig_get_logger is None:
+            return
+        sig = inspect.signature(orig_get_logger)
+        pos_params = [
+            p
+            for p in sig.parameters.values()
+            if p.kind in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+        ]
+        if len(pos_params) >= 3 or any(
+            p.kind == inspect.Parameter.VAR_POSITIONAL for p in sig.parameters.values()
+        ):
+            return
+
+        def _compat_get_logger(
+            name: str = "vyuham",
+            version: str = "",
+            logger_provider: Any = None,
+            *args: Any,
+            schema_url: Optional[str] = None,
+            attributes: Any = None,
+            **kwargs: Any,
+        ) -> Any:
+            try:
+                return orig_get_logger(
+                    name,
+                    instrumenting_library_version=version,
+                    logger_provider=logger_provider,
+                    schema_url=schema_url,
+                    attributes=attributes,
+                    **kwargs,
+                )
+            except TypeError:
+                try:
+                    return orig_get_logger(name)
+                except TypeError:
+                    return logging.getLogger(name)
+
+        _logs.get_logger = _compat_get_logger  # type: ignore[assignment]
+    except Exception:
+        pass
+
+
+_ensure_otel_get_logger_compat()
 
 app = FastAPI(
     title="Vyuham Fraud Detection, RBI SOP & Gemini Copilot API",

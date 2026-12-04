@@ -10,7 +10,7 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-from api_server import app  # noqa: E402
+from api_server import _ensure_otel_get_logger_compat, app  # noqa: E402
 
 
 @pytest.fixture
@@ -112,3 +112,20 @@ def test_copilot_endpoints_and_error_validation(client: TestClient) -> None:
     assert client.get("/api/receipt/VY-MISSING").status_code == 404
     assert client.post("/api/copilot/brief", json={"tx_id": "TXN-MISSING"}).status_code == 404
     assert client.post("/api/score", json={"amount": "invalid"}).status_code == 422
+
+
+def test_otel_get_logger_compat_handles_one_arg_signature(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from opentelemetry import _logs
+
+    def legacy_one_arg_get_logger(name: str, *, schema_url: str | None = None):
+        return _logs.NoOpLogger(name, schema_url=schema_url)
+
+    monkeypatch.setattr(_logs, "get_logger", legacy_one_arg_get_logger)
+    _ensure_otel_get_logger_compat()
+
+    # Calling with 3 positional args + keyword schema_url (as FastAPI telemetry does) succeeds
+    logger = _logs.get_logger("fastapi", "0.165.1", None, schema_url="https://opentelemetry.io/schemas/1.44.0")
+    assert logger is not None
+    assert client.get("/api/health").status_code == 200
