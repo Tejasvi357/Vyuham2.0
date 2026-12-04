@@ -12,7 +12,7 @@
 
 ## Live Demo & Presentation
 
-- **Live Web App:** [https://vyuham-frontend-3ksw.vercel.app/](https://vyuham-frontend-3ksw.vercel.app/)
+- **Live Web App:** [https://vyuham-frontend-6zeg3di7x-varshithaaaageddas-projects.vercel.app/](https://vyuham-frontend-6zeg3di7x-varshithaaaageddas-projects.vercel.app/)
 - **Pitch Deck (Team ATHENA | COC-140 | PS-FIN-03):** [View Pitch Deck (PDF)](docs/VYUHAM_Team_ATHENA.pdf)
 
 ### Solution Summary
@@ -283,7 +283,7 @@ npm run dev
 ### Verified Fintech QA & Compliance Checklist
 - [x] **Investigator Risk & SLA Checks:** Verified seeded cases (`VY-2026-0842`–`VY-2026-0845`), 3-signal breakdown, interactive `ConnectionGraph`, and `7+7+30` SLA stage buttons (`+3d`, `+8d` PIN-to-Police escalation, `+31d` Day-31 auto-release) logging to the **5-Year Audit Vault**.
 - [x] **Customer Zero-Fee Receipt & Copilot Checks:** Confirmed Case ID lookup works without officer login, Official Zero-Fee Hold Receipt (`₹0` fee, `SHA-256`, Print/Download HTML) renders cleanly, and `gemini-3.8-flash` (with offline fallback) returns calm `en-IN` / `ta-IN` guidance.
-- [x] **Vercel & Environment Setup:** Configured `VITE_API_BASE_URL` in Vercel (`https://vyuham-frontend-3ksw.vercel.app/`), local `.env` from `.env.example`, and excluded `.env` / Firebase service credentials via `.gitignore`.
+- [x] **Vercel & Environment Setup:** Configured `VITE_API_BASE_URL` in Vercel (`https://vyuham-frontend-6zeg3di7x-varshithaaaageddas-projects.vercel.app/`), local `.env` from `.env.example`, and excluded `.env` / Firebase service credentials via `.gitignore`.
 
 ### License
 - Distributed under the [MIT License](./LICENSE).

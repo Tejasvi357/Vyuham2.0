@@ -157,9 +157,15 @@ def test_copilot_endpoints_and_error_validation(client: TestClient) -> None:
     # Explicit CORS allowlisting denies arbitrary wildcard credentials
     cors_res = client.options(
         "/api/health",
-        headers={"Origin": "https://vyuham-frontend-3ksw.vercel.app", "Access-Control-Request-Method": "GET"},
+        headers={
+            "Origin": "https://vyuham-frontend-6zeg3di7x-varshithaaaageddas-projects.vercel.app",
+            "Access-Control-Request-Method": "GET",
+        },
     )
-    assert cors_res.headers.get("access-control-allow-origin") == "https://vyuham-frontend-3ksw.vercel.app"
+    assert (
+        cors_res.headers.get("access-control-allow-origin")
+        == "https://vyuham-frontend-6zeg3di7x-varshithaaaageddas-projects.vercel.app"
+    )
 
 
 def test_otel_get_logger_compat_handles_one_arg_signature(

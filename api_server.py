@@ -95,7 +95,7 @@ app = FastAPI(
 DEFAULT_ALLOWED_ORIGINS = [
     "http://localhost:5173",
     "http://127.0.0.1:5173",
-    "https://vyuham-frontend-3ksw.vercel.app",
+    "https://vyuham-frontend-6zeg3di7x-varshithaaaageddas-projects.vercel.app",
 ]
 extra_origins = [
     o.strip()
