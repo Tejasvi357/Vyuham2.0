@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Move3d, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { Move3d, Pause, Play, RotateCcw, ShieldAlert, ShieldCheck } from 'lucide-react';
 import type { ConnectionAnalyzer } from '../types';
 
 interface OrbitLedger3DProps {
@@ -34,8 +34,16 @@ export const OrbitLedger3D: React.FC<OrbitLedger3DProps> = ({
   graph,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const rotRef = useRef({ rotX: 0.34, rotY: 0.55, dragging: false, lastX: 0, lastY: 0 });
+  const rotRef = useRef({
+    rotX: 0.36,
+    rotY: 0.55,
+    dragging: false,
+    lastX: 0,
+    lastY: 0,
+    paused: false,
+  });
   const [isDragging, setIsDragging] = useState(false);
+  const [paused, setPaused] = useState(false);
 
   const { nodes3D, links3D } = useMemo(() => {
     const rawNodes = graph?.nodes || [];
@@ -43,23 +51,23 @@ export const OrbitLedger3D: React.FC<OrbitLedger3DProps> = ({
       rawNodes.length >= 3
         ? rawNodes.map((n, idx) => {
             const angle = (idx / rawNodes.length) * Math.PI * 2;
-            const radius = n.node_type === 'Device/IP' ? 62 : 98;
+            const radius = n.node_type === 'Device/IP' ? 68 : 112;
             return {
               id: n.id,
               label: n.id,
               x: Math.cos(angle) * radius,
-              y: Math.sin(angle * 1.5) * 44,
+              y: Math.sin(angle * 1.6) * 50,
               z: Math.sin(angle) * radius,
               flagged: Boolean(n.is_flagged || n.downstream_drain || (highRisk && idx === 1)),
               kind: n.node_type,
             };
           })
         : [
-            { id: 'ORIGIN', label: 'Origin Acct', x: -95, y: -22, z: 35, flagged: false, kind: 'Account' },
-            { id: accountId, label: accountId, x: 0, y: 12, z: 75, flagged: highRisk, kind: 'Account' },
-            { id: 'HOP-2', label: 'Layer-2 Mule', x: 88, y: -28, z: -20, flagged: highRisk, kind: 'Account' },
-            { id: 'EXIT', label: 'Exit Wallet', x: 52, y: 48, z: -85, flagged: highRisk, kind: 'Wallet' },
-            { id: 'HMAC', label: 'HMAC Dev/IP', x: -42, y: 52, z: -60, flagged: highRisk, kind: 'Device/IP' },
+            { id: 'ORIGIN', label: 'Origin Acct', x: -105, y: -24, z: 40, flagged: false, kind: 'Account' },
+            { id: accountId, label: accountId, x: 0, y: 14, z: 88, flagged: highRisk, kind: 'Account' },
+            { id: 'HOP-2', label: 'Layer-2 Mule', x: 96, y: -32, z: -24, flagged: highRisk, kind: 'Account' },
+            { id: 'EXIT', label: 'Exit Wallet', x: 58, y: 52, z: -92, flagged: highRisk, kind: 'Wallet' },
+            { id: 'HMAC', label: 'HMAC Dev/IP', x: -48, y: 54, z: -64, flagged: highRisk, kind: 'Device/IP' },
           ];
 
     const idToIdx = new Map(baseNodes.map((n, i) => [n.id, i]));
@@ -91,10 +99,33 @@ export const OrbitLedger3D: React.FC<OrbitLedger3DProps> = ({
     if (!ctx) return;
 
     let rafId = 0;
+    let tick = 0;
+
+    const projectPoint = (
+      x: number,
+      y: number,
+      z: number,
+      cosX: number,
+      sinX: number,
+      cosY: number,
+      sinY: number,
+      cx: number,
+      cy: number,
+      fov: number
+    ) => {
+      const x1 = x * cosY - z * sinY;
+      const z1 = x * sinY + z * cosY;
+      const y2 = y * cosX - z1 * sinX;
+      const z2 = y * sinX + z1 * cosX;
+      const scale = fov / Math.max(85, fov + z2 + 125);
+      return { sx: cx + x1 * scale, sy: cy + y2 * scale, z: z2, scale };
+    };
+
     const render = () => {
+      tick += 1;
       const dpr = window.devicePixelRatio || 1;
-      const width = canvas.clientWidth || 360;
-      const height = canvas.clientHeight || 220;
+      const width = canvas.clientWidth || 520;
+      const height = canvas.clientHeight || 256;
       if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
         canvas.width = Math.round(width * dpr);
         canvas.height = Math.round(height * dpr);
@@ -104,8 +135,8 @@ export const OrbitLedger3D: React.FC<OrbitLedger3DProps> = ({
       ctx.scale(dpr, dpr);
       ctx.clearRect(0, 0, width, height);
 
-      if (!rotRef.current.dragging) {
-        rotRef.current.rotY += 0.0065;
+      if (!rotRef.current.dragging && !rotRef.current.paused) {
+        rotRef.current.rotY += 0.0075;
       }
 
       const { rotX, rotY } = rotRef.current;
@@ -113,81 +144,131 @@ export const OrbitLedger3D: React.FC<OrbitLedger3DProps> = ({
       const sinX = Math.sin(rotX);
       const cosY = Math.cos(rotY);
       const sinY = Math.sin(rotY);
-      const fov = 290;
+      const fov = 300;
       const cx = width / 2;
       const cy = height / 2;
 
-      // Subtle 3D orbital guide ring
-      ctx.strokeStyle = highRisk ? 'rgba(190, 18, 60, 0.14)' : 'rgba(29, 55, 84, 0.12)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.ellipse(cx, cy, 108, 42 * Math.max(0.35, Math.abs(cosX)), 0, 0, Math.PI * 2);
-      ctx.stroke();
+      // Ambient 3D backdrop glow
+      const bgGlow = ctx.createRadialGradient(cx, cy, 12, cx, cy, Math.max(width, height) * 0.55);
+      bgGlow.addColorStop(0, highRisk ? 'rgba(244, 63, 94, 0.18)' : 'rgba(16, 185, 129, 0.16)');
+      bgGlow.addColorStop(0.6, 'rgba(214, 178, 107, 0.06)');
+      bgGlow.addColorStop(1, 'rgba(15, 27, 45, 0)');
+      ctx.fillStyle = bgGlow;
+      ctx.fillRect(0, 0, width, height);
+
+      // Draw 3 glowing 3D orbital rings projected in space
+      const ringSpecs = [
+        { r: 118, tilt: 0, color: highRisk ? 'rgba(251, 113, 133, 0.34)' : 'rgba(52, 211, 153, 0.32)' },
+        { r: 102, tilt: 0.62, color: 'rgba(214, 178, 107, 0.34)' },
+        { r: 90, tilt: -0.58, color: 'rgba(147, 197, 253, 0.25)' },
+      ];
+      for (const ring of ringSpecs) {
+        ctx.save();
+        ctx.beginPath();
+        const steps = 48;
+        for (let s = 0; s <= steps; s += 1) {
+          const a = (s / steps) * Math.PI * 2;
+          const rx = Math.cos(a) * ring.r;
+          const ry = Math.sin(a) * ring.r * Math.sin(ring.tilt);
+          const rz = Math.sin(a) * ring.r * Math.cos(ring.tilt);
+          const p = projectPoint(rx, ry, rz, cosX, sinX, cosY, sinY, cx, cy, fov);
+          if (s === 0) ctx.moveTo(p.sx, p.sy);
+          else ctx.lineTo(p.sx, p.sy);
+        }
+        ctx.shadowBlur = 10;
+        ctx.shadowColor = ring.color;
+        ctx.strokeStyle = ring.color;
+        ctx.lineWidth = 1.3;
+        ctx.stroke();
+        ctx.restore();
+      }
 
       // Project nodes in 3D space
-      const projected = nodes3D.map((n, index) => {
-        const x1 = n.x * cosY - n.z * sinY;
-        const z1 = n.x * sinY + n.z * cosY;
-        const y2 = n.y * cosX - z1 * sinX;
-        const z2 = n.y * sinX + z1 * cosX;
-        const scale = fov / Math.max(90, fov + z2 + 120);
-        return {
-          index,
-          node: n,
-          sx: cx + x1 * scale,
-          sy: cy + y2 * scale,
-          z: z2,
-          scale,
-        };
-      });
+      const projected = nodes3D.map((n, index) => ({
+        index,
+        node: n,
+        ...projectPoint(n.x, n.y, n.z, cosX, sinX, cosY, sinY, cx, cy, fov),
+      }));
 
-      // Draw connecting links
-      for (const l of links3D) {
+      // Draw connecting links + animated pulsing transaction particles
+      links3D.forEach((l, linkIdx) => {
         const a = projected[l.from];
         const b = projected[l.to];
-        if (!a || !b) continue;
+        if (!a || !b) return;
         const isHot = highRisk && l.tainted;
+
+        ctx.save();
         ctx.beginPath();
         ctx.moveTo(a.sx, a.sy);
         ctx.lineTo(b.sx, b.sy);
         ctx.strokeStyle = isHot
-          ? 'rgba(225, 29, 72, 0.72)'
+          ? 'rgba(251, 113, 133, 0.78)'
           : l.tainted
-          ? 'rgba(217, 119, 6, 0.55)'
-          : 'rgba(29, 55, 84, 0.34)';
-        ctx.lineWidth = isHot ? 2.1 : 1.3;
+          ? 'rgba(251, 191, 36, 0.65)'
+          : 'rgba(148, 163, 184, 0.45)';
+        ctx.lineWidth = isHot ? 2.2 : 1.4;
+        if (isHot) {
+          ctx.shadowBlur = 8;
+          ctx.shadowColor = 'rgba(244, 63, 94, 0.65)';
+        }
         ctx.stroke();
-      }
+
+        // Pulsing transaction particle traveling along the 3D link
+        const progress = ((tick * (isHot ? 0.022 : 0.013) + linkIdx * 0.27) % 1);
+        const px = a.sx + (b.sx - a.sx) * progress;
+        const py = a.sy + (b.sy - a.sy) * progress;
+        const pScale = a.scale + (b.scale - a.scale) * progress;
+        const pRadius = Math.max(2.6, 4.4 * pScale);
+
+        ctx.beginPath();
+        ctx.arc(px, py, pRadius + 3.5, 0, Math.PI * 2);
+        ctx.fillStyle = isHot ? 'rgba(251, 113, 133, 0.32)' : 'rgba(214, 178, 107, 0.32)';
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(px, py, pRadius, 0, Math.PI * 2);
+        ctx.fillStyle = isHot ? '#FDA4AF' : '#FCD34D';
+        ctx.shadowBlur = 12;
+        ctx.shadowColor = isHot ? '#F43F5E' : '#FBBF24';
+        ctx.fill();
+        ctx.restore();
+      });
 
       // Depth-sort back-to-front so nearer nodes render crisply on top
       const sorted = [...projected].sort((a, b) => b.z - a.z);
+      const pulse = 0.5 + 0.5 * Math.sin(tick * 0.09);
+
       for (const p of sorted) {
-        const r = Math.max(5.5, 9.5 * p.scale);
+        const r = Math.max(6.5, 10.5 * p.scale);
         const flagged = highRisk && p.node.flagged;
 
         if (flagged) {
           ctx.beginPath();
-          ctx.arc(p.sx, p.sy, r + 5, 0, Math.PI * 2);
-          ctx.fillStyle = 'rgba(225, 29, 72, 0.18)';
+          ctx.arc(p.sx, p.sy, r + 5 + pulse * 5, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(244, 63, 94, ${0.15 + pulse * 0.16})`;
           ctx.fill();
         }
 
+        ctx.save();
         ctx.beginPath();
         ctx.arc(p.sx, p.sy, r, 0, Math.PI * 2);
         ctx.fillStyle = flagged
-          ? '#be123c'
+          ? '#F43F5E'
           : p.node.kind === 'Device/IP'
-          ? '#1d3754'
-          : '#047857';
+          ? '#D6B26B'
+          : '#10B981';
+        ctx.shadowBlur = flagged ? 14 : 8;
+        ctx.shadowColor = flagged ? 'rgba(244, 63, 94, 0.75)' : 'rgba(16, 185, 129, 0.45)';
         ctx.fill();
         ctx.lineWidth = 1.6;
-        ctx.strokeStyle = '#ffffff';
+        ctx.strokeStyle = '#FFFFFF';
         ctx.stroke();
+        ctx.restore();
 
         ctx.font = '600 10px "JetBrains Mono", monospace';
-        ctx.fillStyle = '#1a2433';
+        ctx.fillStyle = '#F8FAFC';
         ctx.textAlign = 'center';
-        ctx.fillText(p.node.label, p.sx, p.sy - r - 5);
+        ctx.fillText(p.node.label, p.sx, p.sy - r - 6);
       }
 
       ctx.restore();
@@ -210,8 +291,8 @@ export const OrbitLedger3D: React.FC<OrbitLedger3DProps> = ({
     if (!rotRef.current.dragging) return;
     const dx = e.clientX - rotRef.current.lastX;
     const dy = e.clientY - rotRef.current.lastY;
-    rotRef.current.rotY += dx * 0.011;
-    rotRef.current.rotX = Math.max(-1.2, Math.min(1.2, rotRef.current.rotX + dy * 0.011));
+    rotRef.current.rotY += dx * 0.012;
+    rotRef.current.rotX = Math.max(-1.25, Math.min(1.25, rotRef.current.rotX + dy * 0.012));
     rotRef.current.lastX = e.clientX;
     rotRef.current.lastY = e.clientY;
   };
@@ -221,23 +302,52 @@ export const OrbitLedger3D: React.FC<OrbitLedger3DProps> = ({
     setIsDragging(false);
   };
 
+  const togglePause = () => {
+    const next = !paused;
+    rotRef.current.paused = next;
+    setPaused(next);
+  };
+
+  const resetOrbit = () => {
+    rotRef.current.rotX = 0.36;
+    rotRef.current.rotY = 0.55;
+  };
+
   return (
-    <div className="rounded-xl border border-[#EFECE4] bg-gradient-to-br from-[#FAF9F6] via-white to-[#F2ECE0] p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-2">
+    <div className="rounded-2xl border border-[#1D3754]/25 bg-gradient-to-br from-[#0F1B2D] via-[#15253E] to-[#1D3754] p-4 text-white shadow-md">
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5">
         <div className="flex items-center gap-2">
-          <Move3d className="h-4 w-4 text-[#1D3754]" />
-          <span className="text-xs font-semibold text-[#1A2433]">
-            OrbitLedger 3D · Interactive Network Projection
+          <Move3d className="h-4 w-4 text-[#D6B26B]" />
+          <span className="text-xs font-semibold tracking-wide text-white">
+            OrbitLedger 3D · Live Risk &amp; Flow Projection
           </span>
         </div>
-        <span
-          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-[10px] font-semibold ${
-            highRisk ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800'
-          }`}
-        >
-          {highRisk ? <ShieldAlert className="h-3 w-3" /> : <ShieldCheck className="h-3 w-3" />}
-          {highRisk ? `HIGH RISK (${riskScore.toFixed(1)})` : `CLEAN (${riskScore.toFixed(1)})`}
-        </span>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={togglePause}
+            className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/10 px-2 py-1 text-[10px] font-medium text-slate-200 hover:bg-white/20"
+          >
+            {paused ? <Play className="h-3 w-3" /> : <Pause className="h-3 w-3" />}
+            {paused ? 'Spin' : 'Pause'}
+          </button>
+          <button
+            type="button"
+            onClick={resetOrbit}
+            className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/10 px-2 py-1 text-[10px] font-medium text-slate-200 hover:bg-white/20"
+          >
+            <RotateCcw className="h-3 w-3" />
+            Reset
+          </button>
+          <span
+            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-[10px] font-semibold ${
+              highRisk ? 'bg-rose-500/20 text-rose-200 ring-1 ring-rose-400/50' : 'bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-400/50'
+            }`}
+          >
+            {highRisk ? <ShieldAlert className="h-3 w-3" /> : <ShieldCheck className="h-3 w-3" />}
+            {highRisk ? `HIGH RISK (${riskScore.toFixed(1)})` : `CLEAN (${riskScore.toFixed(1)})`}
+          </span>
+        </div>
       </div>
 
       <canvas
@@ -246,14 +356,16 @@ export const OrbitLedger3D: React.FC<OrbitLedger3DProps> = ({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
-        className={`h-[190px] w-full touch-none rounded-lg border border-[#E7E3DA] bg-white/75 ${
+        className={`h-64 w-full touch-none rounded-xl border border-white/15 bg-[#0B1422]/80 ${
           isDragging ? 'cursor-grabbing' : 'cursor-grab'
         }`}
       />
 
-      <div className="mt-2 flex items-center justify-between text-[10px] text-slate-500">
-        <span>Drag anywhere on canvas to orbit 3D ledger ({txId} · {accountId})</span>
-        <span className="font-mono">{nodes3D.length} nodes · {links3D.length} links</span>
+      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-300">
+        <span>Drag to orbit 3D rings · Pulsing particles trace active hops ({txId} · {accountId})</span>
+        <span className="font-mono text-[#D6B26B]">
+          {nodes3D.length} nodes · {links3D.length} links
+        </span>
       </div>
     </div>
   );

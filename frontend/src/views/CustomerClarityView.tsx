@@ -267,8 +267,9 @@ export const CustomerClarityView: React.FC<CustomerClarityViewProps> = ({
 
         <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
           <TiltGlassCard
-            className="rounded-xl border border-emerald-200 bg-emerald-50/80 p-4"
-            sheenColor="rgba(16, 185, 129, 0.18)"
+            maxTilt={12}
+            className="rounded-xl border border-emerald-200 bg-emerald-50/85 p-4"
+            sheenColor="rgba(16, 185, 129, 0.28)"
           >
             <div className="text-xs font-medium text-emerald-800">
               Free-to-Spend Salary &amp; Clean Balance
@@ -282,8 +283,9 @@ export const CustomerClarityView: React.FC<CustomerClarityViewProps> = ({
           </TiltGlassCard>
 
           <TiltGlassCard
-            className="rounded-xl border border-amber-200 bg-amber-50/80 p-4"
-            sheenColor="rgba(217, 119, 6, 0.18)"
+            maxTilt={12}
+            className="rounded-xl border border-amber-200 bg-amber-50/85 p-4"
+            sheenColor="rgba(217, 119, 6, 0.28)"
           >
             <div className="text-xs font-medium text-amber-900">
               Temporary Targeted Hold (₹0 Hold Fee)
@@ -563,7 +565,7 @@ export const CustomerClarityView: React.FC<CustomerClarityViewProps> = ({
           {displayedReceipt && (
             <TiltGlassCard
               className="rounded-2xl border border-[#D4DCE8] bg-[#F7F9FC]/90 p-4 space-y-2.5"
-              maxTilt={4}
+              maxTilt={12}
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-xs font-semibold text-[#1D3754]">

@@ -162,7 +162,7 @@ export const InvestigatorView: React.FC<InvestigatorViewProps> = ({
     <div className="space-y-5">
       {/* Monitored Accounts & Network Telemetry Strip */}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <TiltGlassCard className="rounded-2xl border border-[#E7E3DA] bg-white/90 p-4">
+        <TiltGlassCard maxTilt={12} className="rounded-2xl border border-[#E7E3DA] bg-white/90 p-4">
           <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
             <Users className="h-3.5 w-3.5 text-[#1D3754]" />
             Monitored Accounts / Users
@@ -174,7 +174,7 @@ export const InvestigatorView: React.FC<InvestigatorViewProps> = ({
             Active across {totalTransactionsCount.toLocaleString('en-IN')} txns
           </div>
         </TiltGlassCard>
-        <TiltGlassCard className="rounded-2xl border border-[#E7E3DA] bg-white/90 p-4">
+        <TiltGlassCard maxTilt={12} className="rounded-2xl border border-[#E7E3DA] bg-white/90 p-4">
           <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
             Prioritized Alerts
           </div>
@@ -186,8 +186,9 @@ export const InvestigatorView: React.FC<InvestigatorViewProps> = ({
           </div>
         </TiltGlassCard>
         <TiltGlassCard
+          maxTilt={12}
           className="rounded-2xl border border-[#E7E3DA] bg-white/90 p-4"
-          sheenColor={isFlagged ? 'rgba(225, 29, 72, 0.16)' : 'rgba(16, 185, 129, 0.18)'}
+          sheenColor={isFlagged ? 'rgba(225, 29, 72, 0.28)' : 'rgba(16, 185, 129, 0.28)'}
         >
           <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
             Active Risk Score
@@ -200,8 +201,9 @@ export const InvestigatorView: React.FC<InvestigatorViewProps> = ({
           </div>
         </TiltGlassCard>
         <TiltGlassCard
+          maxTilt={12}
           className="rounded-2xl border border-[#E7E3DA] bg-white/90 p-4"
-          sheenColor="rgba(16, 185, 129, 0.18)"
+          sheenColor="rgba(16, 185, 129, 0.28)"
         >
           <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
             Clean Cashflow Free
@@ -324,8 +326,14 @@ export const InvestigatorView: React.FC<InvestigatorViewProps> = ({
             </div>
           ) : (
             <>
-              {/* Interactive Connected Graph */}
-              <ConnectionGraph graph={scoreResult.connection_analyzer} />
+              {/* Prominent 3D OrbitLedger Projection right beside Prioritized Queue */}
+              <OrbitLedger3D
+                highRisk={isFlagged || scoreResult.risk_score >= 50}
+                riskScore={scoreResult.risk_score}
+                accountId={scoreResult.account_id}
+                txId={scoreResult.tx_id}
+                graph={scoreResult.connection_analyzer}
+              />
 
               {/* Account Behavioral Profile + 3-Signal Explainability */}
               <div className="rounded-2xl border border-[#E7E3DA] bg-white p-5 space-y-4">
@@ -380,8 +388,9 @@ export const InvestigatorView: React.FC<InvestigatorViewProps> = ({
                 {/* 3-Signal Points Breakdown & Composite Risk Gauge */}
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
                   <TiltGlassCard
+                    maxTilt={12}
                     className="rounded-xl border border-[#EFECE4] bg-[#FAF9F6]/90 p-3.5"
-                    sheenColor={isFlagged ? 'rgba(225, 29, 72, 0.16)' : 'rgba(16, 185, 129, 0.18)'}
+                    sheenColor={isFlagged ? 'rgba(225, 29, 72, 0.28)' : 'rgba(16, 185, 129, 0.28)'}
                   >
                     <div className="flex items-center gap-3">
                       <svg viewBox="0 0 36 36" className="h-14 w-14 shrink-0 -rotate-90">
@@ -417,6 +426,7 @@ export const InvestigatorView: React.FC<InvestigatorViewProps> = ({
                       sig && (
                         <TiltGlassCard
                           key={idx}
+                          maxTilt={12}
                           className="rounded-xl border border-[#EFECE4] bg-[#FAF9F6]/90 p-3.5"
                         >
                           <div className="flex items-center justify-between text-[11px] font-medium text-slate-600">
@@ -440,14 +450,8 @@ export const InvestigatorView: React.FC<InvestigatorViewProps> = ({
                   )}
                 </div>
 
-                {/* Interactive 3D OrbitLedger Projection */}
-                <OrbitLedger3D
-                  highRisk={isFlagged || scoreResult.risk_score >= 50}
-                  riskScore={scoreResult.risk_score}
-                  accountId={scoreResult.account_id}
-                  txId={scoreResult.tx_id}
-                  graph={scoreResult.connection_analyzer}
-                />
+                {/* Interactive Connected Graph */}
+                <ConnectionGraph graph={scoreResult.connection_analyzer} />
 
                 {/* Analyzer Visual Charts: Clean vs Surgical Hold + Mule / Tx Flow */}
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">

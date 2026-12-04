@@ -107,8 +107,9 @@ export const ComplianceView: React.FC<ComplianceViewProps> = ({
 
         <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-3">
           <TiltGlassCard
-            className="rounded-xl border border-amber-200 bg-amber-50/80 p-4"
-            sheenColor="rgba(217, 119, 6, 0.18)"
+            maxTilt={12}
+            className="rounded-xl border border-amber-200 bg-amber-50/85 p-4"
+            sheenColor="rgba(217, 119, 6, 0.28)"
           >
             <div className="text-[11px] font-medium uppercase tracking-wide text-amber-800">
               Targeted Held Amount (LIBR)
@@ -122,8 +123,9 @@ export const ComplianceView: React.FC<ComplianceViewProps> = ({
           </TiltGlassCard>
 
           <TiltGlassCard
-            className="rounded-xl border border-emerald-200 bg-emerald-50/80 p-4"
-            sheenColor="rgba(16, 185, 129, 0.18)"
+            maxTilt={12}
+            className="rounded-xl border border-emerald-200 bg-emerald-50/85 p-4"
+            sheenColor="rgba(16, 185, 129, 0.28)"
           >
             <div className="text-[11px] font-medium uppercase tracking-wide text-emerald-800">
               Free-to-Spend Balance
@@ -136,7 +138,7 @@ export const ComplianceView: React.FC<ComplianceViewProps> = ({
             </div>
           </TiltGlassCard>
 
-          <TiltGlassCard className="rounded-xl border border-[#E7E3DA] bg-[#FAF9F6]/90 p-4">
+          <TiltGlassCard maxTilt={12} className="rounded-xl border border-[#E7E3DA] bg-[#FAF9F6]/90 p-4">
             <div className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-slate-600">
               <MapPin className="h-3.5 w-3.5 text-[#1D3754]" />
               PIN {previewPin} Police Jurisdiction
