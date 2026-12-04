@@ -15,10 +15,6 @@
 - **Live Web App:** [https://vyuham-frontend-3ksw.vercel.app/](https://vyuham-frontend-3ksw.vercel.app/)
 - **Pitch Deck (Team ATHENA | COC-140 | PS-FIN-03):** [View Pitch Deck (PDF)](docs/VYUHAM_Team_ATHENA.pdf)
 
-### Scan to Open Live App
-
-<img src="docs/vyuham-live-qr.png" alt="Vyuham Live App QR" width="220" />
-
 ### Solution Summary
 
 - **3-Layer Hybrid Scoring Engine (`<50 ms/tx`):** Combines **Behavioural EWMA / Z-Score**, **IsolationForest Anomaly Detection**, and **NetworkX + salted `HMAC-SHA256` Graph Forensics**.
