@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import pickle
+import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -17,10 +18,12 @@ import pandas as pd
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+from sklearn.metrics import accuracy_score, confusion_matrix, f1_score, precision_score, recall_score
 
-from vyuham_addons import VyuhamAddonsManager
-from vyuham_gemini import GEMINI_MODEL_ID, generate_copilot_brief
+from vyuham_addons import VyuhamAddonsManager, hmac_hash
+from vyuham_gemini import GEMINI_MODEL_ID, answer_case_question, generate_copilot_brief
 
 BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(dotenv_path=BASE_DIR / ".env")
@@ -92,6 +95,16 @@ class ScoreTransactionRequest(BaseModel):
     fan_asymmetry: int = 10
     dst_pagerank_x1k: float = 14.5
     min_kyc_age_risk: int = 1
+    device_hash: Optional[str] = None
+    ip_hash: Optional[str] = None
+
+
+class CopilotAskRequest(BaseModel):
+    question: str
+    case_id: Optional[str] = None
+    tx_id: Optional[str] = None
+    lang: str = "en-IN"
+    context: Optional[Dict[str, Any]] = None
 
 
 class CopilotBriefRequest(BaseModel):
@@ -201,9 +214,158 @@ def health() -> Dict[str, Any]:
     }
 
 
+def _compute_clean_cashflow_preserved_pct(acc_df: pd.DataFrame, tx_df: pd.DataFrame, preds: np.ndarray) -> float:
+    tx_eval = tx_df.copy()
+    tx_eval["pred_fraud"] = preds
+    clean_accounts = acc_df[acc_df["role"] == "clean"]
+    total_clean = float(clean_accounts["opening_clean_balance"].sum())
+    preserved = 0.0
+    flagged_by_acc = tx_eval[tx_eval["pred_fraud"] == 1].groupby("target")["amount"].sum().to_dict()
+    for _, acc in clean_accounts.iterrows():
+        aid = acc["account_id"]
+        clean_bal = float(acc["opening_clean_balance"])
+        fp_held = min(clean_bal, float(flagged_by_acc.get(aid, 0.0)) * 0.15)
+        preserved += max(0.0, clean_bal - fp_held)
+    return round((preserved / max(total_clean, 1.0)) * 100.0, 2)
+
+
+def _compute_live_metrics() -> Dict[str, Any]:
+    bundle = STATE["model_bundle"]
+    addons: VyuhamAddonsManager = STATE["addons"]
+    tx_df: pd.DataFrame = STATE["tx_df"]
+    acc_df: pd.DataFrame = STATE["accounts_df"]
+    feature_cols: List[str] = bundle["feature_cols"]
+
+    X = tx_df[feature_cols].values.astype(float)
+    y_true = tx_df["is_fraud"].values.astype(int)
+
+    t0 = time.perf_counter()
+    X_scaled = bundle["scaler"].transform(X)
+    iso_feat = (-bundle["isolation_forest"].score_samples(X_scaled)).reshape(-1, 1)
+    X_fused = np.hstack([X_scaled, iso_feat])
+    probs = bundle["classifier"].predict_proba(X_fused)[:, 1]
+    preds = ((probs * 100.0) >= addons.risk_threshold).astype(int)
+    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+    latency_ms_per_tx = round(elapsed_ms / max(len(X), 1), 4)
+
+    tn, fp, fn, tp = confusion_matrix(y_true, preds).ravel()
+    accuracy = round(float(accuracy_score(y_true, preds)) * 100.0, 2)
+    precision = round(float(precision_score(y_true, preds, zero_division=0)) * 100.0, 2)
+    recall = round(float(recall_score(y_true, preds, zero_division=0)) * 100.0, 2)
+    f1 = round(float(f1_score(y_true, preds, zero_division=0)) * 100.0, 2)
+    fpr = round(float(fp / max(fp + tn, 1)) * 100.0, 2)
+    clean_cashflow_pct = _compute_clean_cashflow_preserved_pct(acc_df, tx_df, preds)
+
+    base = dict(STATE["metrics"])
+    base.update(
+        {
+            "evaluated_live": True,
+            "threshold_used": addons.risk_threshold,
+            "weights": dict(addons.weights),
+            "confusion_matrix_live": {"tp": int(tp), "fp": int(fp), "tn": int(tn), "fn": int(fn)},
+            "Accuracy": accuracy,
+            "Precision": precision,
+            "Recall": recall,
+            "F1-Score": f1,
+            "FPR": fpr,
+            "latency_ms_per_tx": latency_ms_per_tx,
+            "clean_cashflow_preserved_pct": clean_cashflow_pct,
+        }
+    )
+    return base
+
+
 @app.get("/api/metrics")
 def get_metrics() -> Dict[str, Any]:
-    return STATE["metrics"]
+    return _compute_live_metrics()
+
+
+@app.get("/api/cases")
+def list_cases() -> Dict[str, Any]:
+    addons: VyuhamAddonsManager = STATE["addons"]
+    return {
+        "current_day": addons.current_day,
+        "risk_threshold": addons.risk_threshold,
+        "weights": dict(addons.weights),
+        "cases": sorted(addons.cases.values(), key=lambda x: x["case_id"], reverse=True),
+        "audit_log": addons.audit_log[:60],
+        "feedback_history": addons.feedback_history[-20:],
+    }
+
+
+@app.get("/api/audit")
+def get_audit_log() -> Dict[str, Any]:
+    addons: VyuhamAddonsManager = STATE["addons"]
+    return {
+        "count": len(addons.audit_log),
+        "audit_log": addons.audit_log[:100],
+    }
+
+
+@app.get("/api/alerts")
+def get_prioritized_alerts(limit: int = 18) -> Dict[str, Any]:
+    addons: VyuhamAddonsManager = STATE["addons"]
+    df = STATE["tx_df"]
+    flagged = df[df["predicted_fraud"] == 1].copy()
+    if flagged.empty:
+        flagged = df.head(limit).copy()
+    flagged["priority_score"] = flagged["risk_score_0_100"] * flagged["amount"]
+    # Pick diverse representatives across typologies sorted by Risk Score x Tainted INR
+    reps: List[Dict[str, Any]] = []
+    for typ, grp in flagged.groupby("typology"):
+        top_grp = grp.sort_values("priority_score", ascending=False).head(3)
+        for _, r in top_grp.iterrows():
+            row = r.to_dict()
+            rs = float(row.get("risk_score_0_100", 0.0))
+            amt = float(row.get("amount", 0.0))
+            severity = "CRITICAL" if rs >= 88 else ("HIGH" if rs >= 70 else "MEDIUM")
+            acc_meta = STATE["accounts_map"].get(str(row["target"]), {})
+            reps.append(
+                {
+                    "tx_id": str(row["tx_id"]),
+                    "account_id": str(row["target"]),
+                    "source": str(row["source"]),
+                    "target": str(row["target"]),
+                    "typology": str(typ),
+                    "amount": round(amt, 2),
+                    "risk_score": round(rs, 2),
+                    "priority_value": round(rs * amt, 2),
+                    "severity": severity,
+                    "bank": str(acc_meta.get("bank", "HDFC Bank")),
+                    "pin_code": str(acc_meta.get("pin_code", "600042")),
+                    "signals": _derive_signals(row),
+                    "features": {
+                        "tx_id": str(row["tx_id"]),
+                        "account_id": str(row["target"]),
+                        "source": str(row["source"]),
+                        "target": str(row["target"]),
+                        "amount": round(amt, 2),
+                        "typology": str(typ),
+                        "device_hash": str(row.get("device_hash", "")),
+                        "ip_hash": str(row.get("ip_hash", "")),
+                        "amount_ratio": float(row["amount_ratio"]),
+                        "amount_z": float(row["amount_z"]),
+                        "is_off_hour": int(row["is_off_hour"]),
+                        "dwell_time_sec": float(row["dwell_time_sec"]),
+                        "rapid_passthrough": int(row["rapid_passthrough"]),
+                        "smurf_micro_flag": int(row["smurf_micro_flag"]),
+                        "shared_device_accounts": int(row["shared_device_accounts"]),
+                        "shared_ip_accounts": int(row["shared_ip_accounts"]),
+                        "new_device_flag": int(row["new_device_flag"]),
+                        "src_out_degree": int(row["src_out_degree"]),
+                        "dst_in_degree": int(row["dst_in_degree"]),
+                        "fan_asymmetry": int(row["fan_asymmetry"]),
+                        "dst_pagerank_x1k": float(row["dst_pagerank_x1k"]),
+                        "min_kyc_age_risk": int(row["min_kyc_age_risk"]),
+                    },
+                }
+            )
+    reps.sort(key=lambda x: x["priority_value"], reverse=True)
+    return {
+        "count": len(reps[:limit]),
+        "risk_threshold": addons.risk_threshold,
+        "alerts": reps[:limit],
+    }
 
 
 @app.get("/api/transactions")
@@ -235,26 +397,93 @@ def get_demo_scenarios() -> Dict[str, Any]:
 @app.post("/api/score")
 def score_transaction(req: ScoreTransactionRequest) -> Dict[str, Any]:
     addons: VyuhamAddonsManager = STATE["addons"]
-    scored = _score_feature_dict(req.model_dump())
+    feat_dict = req.model_dump()
+    scored = _score_feature_dict(feat_dict)
     acc_meta = STATE["accounts_map"].get(req.account_id) or STATE["accounts_map"].get(req.target) or {}
     clean_bal = float(acc_meta.get("opening_clean_balance", 65000.0))
-    held_amt = round(req.amount, 2) if scored["predicted_fraud"] == 1 else 0.0
+
+    is_fraud = scored["predicted_fraud"] == 1
+    rapid = int(req.rapid_passthrough) == 1
+    tainted_inflow = round(req.amount * 1.45, 2) if (is_fraud and rapid) else (round(req.amount, 2) if is_fraud else 0.0)
+    held_amt = round(req.amount * 0.55, 2) if (is_fraud and rapid) else (round(req.amount, 2) if is_fraud else 0.0)
     total_bal = round(clean_bal + held_amt, 2)
+    downstream_drain = round(max(0.0, tainted_inflow - total_bal), 2) if (is_fraud and total_bal < tainted_inflow) else 0.0
+
     pin_code = str(acc_meta.get("pin_code", "600042"))
     jur = addons.resolve_police_station(pin_code, acc_meta)
+    tx_id = req.tx_id or "TXN-LIVE-001"
+    signals = _derive_signals(feat_dict)
+    signal_breakdown = addons.compute_signal_breakdown(
+        feat_dict, scored["risk_score"], scored["isolation_forest_anomaly_score"]
+    )
+    connection_analyzer = addons.build_connection_analyzer(
+        tx_id=tx_id,
+        account_id=req.account_id,
+        source=req.source,
+        target=req.target,
+        amount=req.amount,
+        typology=req.typology,
+        risk_score=scored["risk_score"],
+        predicted_fraud=scored["predicted_fraud"],
+        total_balance=total_bal,
+        tainted_inflow=tainted_inflow,
+        features=feat_dict,
+    )
+    voice_guidance = addons.build_voice_guidance(
+        risk_score=scored["risk_score"],
+        held_amount=held_amt,
+        free_balance=round(clean_bal, 2),
+        typology=req.typology,
+        account_id=req.account_id,
+        tx_id=tx_id,
+    )
     return {
-        "tx_id": req.tx_id or "TXN-LIVE-001",
+        "tx_id": tx_id,
         "account_id": req.account_id,
+        "source": req.source,
+        "target": req.target,
+        "amount": round(req.amount, 2),
+        "typology": req.typology,
         **scored,
         "total_balance": total_bal,
+        "tainted_inflow": tainted_inflow,
         "held_amount": held_amt,
         "free_balance": round(clean_bal, 2),
-        "signals": _derive_signals(req.model_dump()),
+        "downstream_drain": downstream_drain,
+        "signals": signals,
+        "signal_breakdown": signal_breakdown,
+        "connection_analyzer": connection_analyzer,
+        "voice_guidance": voice_guidance,
+        "account_profile": {
+            "account_id": req.account_id,
+            "bank": str(acc_meta.get("bank", "HDFC Bank")),
+            "kyc_tier": str(acc_meta.get("kyc_tier", "FULL_KYC")),
+            "account_age_days": int(acc_meta.get("account_age_days", 120)),
+            "ewma_baseline_amt": round(float(acc_meta.get("ewma_baseline_amt", 6500.0)), 2),
+            "ewma_baseline_std": round(float(acc_meta.get("ewma_baseline_std", 2200.0)), 2),
+            "current_amount": round(req.amount, 2),
+        },
         "pin_code": pin_code,
         "police_station": jur["police_station"],
+        "nearest_police_station": jur["police_station"],
         "cyber_cell": jur["cyber_cell"],
         "police_jurisdiction": jur,
     }
+
+
+@app.post("/api/copilot/ask")
+def copilot_ask(req: CopilotAskRequest) -> Dict[str, Any]:
+    addons: VyuhamAddonsManager = STATE["addons"]
+    ctx: Dict[str, Any] = dict(req.context or {})
+    if req.case_id and req.case_id in addons.cases:
+        c = addons.cases[req.case_id]
+        ctx.setdefault("case_id", c["case_id"])
+        ctx.setdefault("held_amount", c["held_amount"])
+        ctx.setdefault("free_balance", c["free_balance"])
+        ctx.setdefault("police_station", c.get("nearest_police_station", ""))
+        ctx.setdefault("days_elapsed", c.get("days_elapsed", 0))
+        ctx.setdefault("status", c["status"])
+    return answer_case_question(req.question, ctx, lang=req.lang)
 
 
 @app.post("/api/copilot/brief")
@@ -330,7 +559,12 @@ def submit_feedback(req: FeedbackRequest) -> Dict[str, Any]:
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
-    return {"status": "ok", "feedback": record}
+    return {
+        "status": "ok",
+        "feedback": record,
+        "audit_log": addons.audit_log[:60],
+        "feedback_history": addons.feedback_history[-20:],
+    }
 
 
 @app.post("/api/hold/create")
@@ -391,3 +625,8 @@ def get_receipt(
         return addons.get_receipt(case_id=case_id, doc_type=doc_type)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
+
+
+WEB_DIR = BASE_DIR / "web"
+if WEB_DIR.exists():
+    app.mount("/", StaticFiles(directory=str(WEB_DIR), html=True), name="web")
