@@ -8,12 +8,13 @@ from __future__ import annotations
 import hashlib
 import hmac
 import html
+import os
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
 
 import pandas as pd
 
-HMAC_SALT = b"vyuham-ps-fin-03-athena-coc-140-salt"
+HMAC_SALT = os.getenv("VYUHUM_HMAC_SALT", "vyuham-ps-fin-03-athena-coc-140-salt").encode("utf-8")
 
 
 def hmac_hash(kind: str, raw_value: str) -> str:

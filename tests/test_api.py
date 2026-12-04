@@ -135,6 +135,32 @@ def test_copilot_endpoints_and_error_validation(client: TestClient) -> None:
     assert client.post("/api/copilot/brief", json={"tx_id": "TXN-MISSING"}).status_code == 404
     assert client.post("/api/score", json={"amount": "invalid"}).status_code == 422
 
+    # Security bounds: reject oversized prompt and negative monetary amounts, escape XSS in receipts
+    assert (
+        client.post("/api/copilot/ask", json={"question": "x" * 2005}).status_code == 422
+    )
+    assert client.post("/api/hold/create", json={"amount": -100.0}).status_code == 422
+
+    xss_hold = client.post(
+        "/api/hold/create",
+        json={
+            "account_id": "<script>alert(1)</script>",
+            "amount": 5000.0,
+            "typology": "COORDINATED_TXN",
+            "risk_score": 88.0,
+        },
+    )
+    assert xss_hold.status_code == 200
+    assert "<script>" not in xss_hold.json()["hold_receipt"]["html"]
+    assert "&lt;script&gt;" in xss_hold.json()["hold_receipt"]["html"]
+
+    # Explicit CORS allowlisting denies arbitrary wildcard credentials
+    cors_res = client.options(
+        "/api/health",
+        headers={"Origin": "https://vyuham-frontend-3ksw.vercel.app", "Access-Control-Request-Method": "GET"},
+    )
+    assert cors_res.headers.get("access-control-allow-origin") == "https://vyuham-frontend-3ksw.vercel.app"
+
 
 def test_otel_get_logger_compat_handles_one_arg_signature(
     client: TestClient, monkeypatch: pytest.MonkeyPatch

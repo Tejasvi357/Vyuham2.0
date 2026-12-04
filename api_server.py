@@ -10,6 +10,7 @@ from __future__ import annotations
 import inspect
 import json
 import logging
+import os
 import pickle
 import time
 from pathlib import Path
@@ -18,8 +19,9 @@ from typing import Any, Dict, List, Optional
 import numpy as np
 import pandas as pd
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sklearn.ensemble import IsolationForest, RandomForestClassifier
 from sklearn.metrics import accuracy_score, confusion_matrix, f1_score, precision_score, recall_score
@@ -90,13 +92,31 @@ app = FastAPI(
     version="1.1.0",
 )
 
+DEFAULT_ALLOWED_ORIGINS = [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "https://vyuham-frontend-3ksw.vercel.app",
+]
+extra_origins = [
+    o.strip()
+    for o in os.getenv("VYUHUM_CORS_ORIGINS", "").split(",")
+    if o.strip()
+]
+ALLOWED_ORIGINS = list(dict.fromkeys(DEFAULT_ALLOWED_ORIGINS + extra_origins))
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=ALLOWED_ORIGINS,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization"],
 )
+
+
+@app.exception_handler(Exception)
+async def _unhandled_exception_handler(_request: Request, _exc: Exception) -> JSONResponse:
+    """Return generic JSON error without leaking stack traces or internal file paths."""
+    return JSONResponse(status_code=500, content={"detail": "Internal server error"})
 
 
 DEFAULT_FEATURE_COLS: List[str] = [
@@ -192,86 +212,86 @@ STATE = _load_runtime_artifacts()
 
 
 class ScoreTransactionRequest(BaseModel):
-    tx_id: Optional[str] = None
-    account_id: str = "ACC-1126"
-    source: str = "ACC-1005"
-    target: str = "ACC-1126"
-    amount: float = 125000.0
-    typology: str = "COORDINATED_TXN"
-    amount_ratio: float = 12.5
+    tx_id: Optional[str] = Field(default=None, max_length=64)
+    account_id: str = Field(default="ACC-1126", min_length=1, max_length=64)
+    source: str = Field(default="ACC-1005", min_length=1, max_length=64)
+    target: str = Field(default="ACC-1126", min_length=1, max_length=64)
+    amount: float = Field(default=125000.0, ge=0.0)
+    typology: str = Field(default="COORDINATED_TXN", min_length=1, max_length=64)
+    amount_ratio: float = Field(default=12.5, ge=0.0)
     amount_z: float = 8.4
-    is_off_hour: int = 1
-    dwell_time_sec: float = 42.0
-    rapid_passthrough: int = 1
-    smurf_micro_flag: int = 0
-    shared_device_accounts: int = 6
-    shared_ip_accounts: int = 6
-    new_device_flag: int = 1
-    src_out_degree: int = 12
-    dst_in_degree: int = 18
+    is_off_hour: int = Field(default=1, ge=0, le=1)
+    dwell_time_sec: float = Field(default=42.0, ge=0.0)
+    rapid_passthrough: int = Field(default=1, ge=0, le=1)
+    smurf_micro_flag: int = Field(default=0, ge=0, le=1)
+    shared_device_accounts: int = Field(default=6, ge=0)
+    shared_ip_accounts: int = Field(default=6, ge=0)
+    new_device_flag: int = Field(default=1, ge=0, le=1)
+    src_out_degree: int = Field(default=12, ge=0)
+    dst_in_degree: int = Field(default=18, ge=0)
     fan_asymmetry: int = 10
-    dst_pagerank_x1k: float = 14.5
-    min_kyc_age_risk: int = 1
-    device_hash: Optional[str] = None
-    ip_hash: Optional[str] = None
+    dst_pagerank_x1k: float = Field(default=14.5, ge=0.0)
+    min_kyc_age_risk: int = Field(default=1, ge=0, le=1)
+    device_hash: Optional[str] = Field(default=None, max_length=128)
+    ip_hash: Optional[str] = Field(default=None, max_length=128)
 
 
 class CopilotAskRequest(BaseModel):
-    question: str
-    case_id: Optional[str] = None
-    tx_id: Optional[str] = None
-    lang: str = "en-IN"
+    question: str = Field(min_length=1, max_length=2000)
+    case_id: Optional[str] = Field(default=None, max_length=64)
+    tx_id: Optional[str] = Field(default=None, max_length=64)
+    lang: str = Field(default="en-IN", max_length=16)
     context: Optional[Dict[str, Any]] = None
 
 
 class CopilotBriefRequest(BaseModel):
-    tx_id: Optional[str] = None
-    account_id: Optional[str] = None
-    source: Optional[str] = None
-    target: Optional[str] = None
-    amount: Optional[float] = None
-    typology: Optional[str] = None
-    risk_score: Optional[float] = None
-    predicted_fraud: Optional[int] = None
-    held_amount: Optional[float] = None
-    free_balance: Optional[float] = None
-    signals: List[str] = Field(default_factory=list)
+    tx_id: Optional[str] = Field(default=None, max_length=64)
+    account_id: Optional[str] = Field(default=None, max_length=64)
+    source: Optional[str] = Field(default=None, max_length=64)
+    target: Optional[str] = Field(default=None, max_length=64)
+    amount: Optional[float] = Field(default=None, ge=0.0)
+    typology: Optional[str] = Field(default=None, max_length=64)
+    risk_score: Optional[float] = Field(default=None, ge=0.0, le=100.0)
+    predicted_fraud: Optional[int] = Field(default=None, ge=0, le=1)
+    held_amount: Optional[float] = Field(default=None, ge=0.0)
+    free_balance: Optional[float] = Field(default=None, ge=0.0)
+    signals: List[str] = Field(default_factory=list, max_length=32)
     features: Optional[ScoreTransactionRequest] = None
 
 
 class FeedbackRequest(BaseModel):
-    tx_id: Optional[str] = None
-    account_id: Optional[str] = None
-    decision: str = "confirm_fraud"  # "confirm_fraud" | "false_positive"
-    dominant_signal: str = "graph"
-    note: str = ""
+    tx_id: Optional[str] = Field(default=None, max_length=64)
+    account_id: Optional[str] = Field(default=None, max_length=64)
+    decision: str = Field(default="confirm_fraud", min_length=1, max_length=32)
+    dominant_signal: str = Field(default="graph", max_length=32)
+    note: str = Field(default="", max_length=1000)
 
 
 class CreateHoldRequest(BaseModel):
-    account_id: str = "ACC-1126"
-    tx_id: Optional[str] = None
-    amount: float = 125000.0
-    typology: str = "COORDINATED_TXN"
-    risk_score: float = 95.0
-    reason: str = ""
-    downstream_drain: float = 0.0
+    account_id: str = Field(default="ACC-1126", min_length=1, max_length=64)
+    tx_id: Optional[str] = Field(default=None, max_length=64)
+    amount: float = Field(default=125000.0, ge=0.0)
+    typology: str = Field(default="COORDINATED_TXN", max_length=64)
+    risk_score: float = Field(default=95.0, ge=0.0, le=100.0)
+    reason: str = Field(default="", max_length=1000)
+    downstream_drain: float = Field(default=0.0, ge=0.0)
 
 
 class SubmitProofRequest(BaseModel):
-    case_id: Optional[str] = None
-    doc_type: str = "Salary Slip / Invoice / Bank Statement"
-    filename: str = "source_of_funds_proof.pdf"
-    explanation: str = "Verified legitimate source of funds."
-    voice_transcript: str = ""
+    case_id: Optional[str] = Field(default=None, max_length=64)
+    doc_type: str = Field(default="Salary Slip / Invoice / Bank Statement", min_length=1, max_length=128)
+    filename: str = Field(default="source_of_funds_proof.pdf", min_length=1, max_length=256)
+    explanation: str = Field(default="Verified legitimate source of funds.", max_length=2000)
+    voice_transcript: str = Field(default="", max_length=2000)
 
 
 class AdvanceHoldRequest(BaseModel):
-    days: int = 7
-    case_id: Optional[str] = None
-    officer_action: Optional[str] = None  # "approve_release" | "escalate_police"
-    officer_name: str = "Nodal Officer R. Venkataraman"
-    notes: str = ""
-    target_stage: Optional[str] = None
+    days: int = Field(default=7, le=3650)
+    case_id: Optional[str] = Field(default=None, max_length=64)
+    officer_action: Optional[str] = Field(default=None, max_length=64)
+    officer_name: str = Field(default="Nodal Officer R. Venkataraman", max_length=128)
+    notes: str = Field(default="", max_length=1000)
+    target_stage: Optional[str] = Field(default=None, max_length=32)
 
 
 # ---------- Helpers ----------

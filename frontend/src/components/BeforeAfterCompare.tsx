@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { GripVertical, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { computeBalancePercentages, formatInr } from '../lib/vyuhamHelpers';
 
 interface BeforeAfterCompareProps {
   heldAmount?: number;
@@ -15,7 +16,7 @@ export const BeforeAfterCompare: React.FC<BeforeAfterCompareProps> = ({
   const displayHeld = heldAmount > 0 ? heldAmount : 18000;
   const displayFree = freeBalance > 0 ? freeBalance : 127000;
   const total = displayHeld + displayFree;
-  const freePct = Math.round((displayFree / Math.max(total, 1)) * 100);
+  const { freePct } = computeBalancePercentages(displayFree, displayHeld);
 
   return (
     <div className="rounded-2xl border border-[#E7E3DA] bg-white p-5 space-y-3">
@@ -51,14 +52,14 @@ export const BeforeAfterCompare: React.FC<BeforeAfterCompareProps> = ({
             <div className="rounded-lg border border-emerald-200 bg-white/90 p-2.5">
               <div className="text-[10px] uppercase text-emerald-700">Active Clean Balance</div>
               <div className="font-serif text-xl font-semibold text-emerald-950">
-                ₹{displayFree.toLocaleString('en-IN')} active
+                {formatInr(displayFree)} active
               </div>
               <div className="text-[10px] text-emerald-700">Rent, groceries &amp; EMIs clear</div>
             </div>
             <div className="rounded-lg border border-amber-200 bg-amber-50/90 p-2.5">
               <div className="text-[10px] uppercase text-amber-800">Targeted Lien Only</div>
               <div className="font-serif text-xl font-semibold text-amber-950">
-                ₹{displayHeld.toLocaleString('en-IN')} held
+                {formatInr(displayHeld)} held
               </div>
               <div className="text-[10px] text-amber-800">₹0 hold fee · 0 bounced EMIs</div>
             </div>
@@ -84,7 +85,7 @@ export const BeforeAfterCompare: React.FC<BeforeAfterCompareProps> = ({
               <div className="font-serif text-xl font-semibold text-rose-950">
                 ₹0 spendable
               </div>
-              <div className="text-[10px] text-rose-700">100% of ₹{total.toLocaleString('en-IN')} locked</div>
+              <div className="text-[10px] text-rose-700">100% of {formatInr(total)} locked</div>
             </div>
             <div className="rounded-lg border border-rose-200 bg-rose-50/90 p-2.5">
               <div className="text-[10px] uppercase text-rose-800">Customer Collateral</div>
@@ -96,18 +97,7 @@ export const BeforeAfterCompare: React.FC<BeforeAfterCompareProps> = ({
           </div>
         </div>
 
-        {/* Vertical Divider Handle */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 z-10 w-0.5 bg-[#1D3754]"
-          style={{ left: `${splitPct}%` }}
-        >
-          <div className="absolute left-1/2 top-1/2 flex h-8 w-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-[#D6B26B] bg-[#1D3754] text-white shadow-md">
-            <GripVertical className="h-4 w-4" />
-          </div>
-        </div>
-
-        {/* Full-width Accessible Range Overlay */}
+        {/* Full-width Accessible Range Overlay (precedes handle so peer-focus-visible works) */}
         <input
           type="range"
           min={8}
@@ -115,8 +105,19 @@ export const BeforeAfterCompare: React.FC<BeforeAfterCompareProps> = ({
           value={splitPct}
           onChange={(e) => setSplitPct(Number(e.target.value))}
           aria-label="Compare Legacy Full-Account Freeze vs MicroLien Surgical Hold"
-          className="absolute inset-0 z-20 h-full w-full cursor-ew-resize opacity-0"
+          className="peer absolute inset-0 z-20 h-full w-full cursor-ew-resize opacity-0"
         />
+
+        {/* Vertical Divider Handle */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 z-10 w-0.5 bg-[#1D3754] peer-focus-visible:[&>div]:ring-4 peer-focus-visible:[&>div]:ring-[#1D3754]/50 peer-focus-visible:[&>div]:scale-110"
+          style={{ left: `${splitPct}%` }}
+        >
+          <div className="absolute left-1/2 top-1/2 flex h-8 w-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-[#D6B26B] bg-[#1D3754] text-white shadow-md transition-transform">
+            <GripVertical className="h-4 w-4" />
+          </div>
+        </div>
       </div>
     </div>
   );

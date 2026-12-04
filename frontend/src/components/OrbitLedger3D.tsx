@@ -313,11 +313,30 @@ export const OrbitLedger3D: React.FC<OrbitLedger3DProps> = ({
     rotRef.current.rotY = 0.55;
   };
 
+  const handleCanvasKeyDown = (e: React.KeyboardEvent<HTMLCanvasElement>) => {
+    if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      rotRef.current.rotY -= 0.14;
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      rotRef.current.rotY += 0.14;
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      rotRef.current.rotX = Math.max(-1.25, rotRef.current.rotX - 0.12);
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      rotRef.current.rotX = Math.min(1.25, rotRef.current.rotX + 0.12);
+    } else if (e.key === ' ' || e.key === 'Enter') {
+      e.preventDefault();
+      togglePause();
+    }
+  };
+
   return (
     <div className="rounded-2xl border border-[#1D3754]/25 bg-gradient-to-br from-[#0F1B2D] via-[#15253E] to-[#1D3754] p-4 text-white shadow-md">
       <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5">
         <div className="flex items-center gap-2">
-          <Move3d className="h-4 w-4 text-[#D6B26B]" />
+          <Move3d className="h-4 w-4 text-[#D6B26B]" aria-hidden="true" />
           <span className="text-xs font-semibold tracking-wide text-white">
             OrbitLedger 3D · Live Risk &amp; Flow Projection
           </span>
@@ -325,10 +344,11 @@ export const OrbitLedger3D: React.FC<OrbitLedger3DProps> = ({
         <div className="flex items-center gap-2">
           <button
             type="button"
+            aria-pressed={paused}
             onClick={togglePause}
             className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/10 px-2 py-1 text-[10px] font-medium text-slate-200 hover:bg-white/20"
           >
-            {paused ? <Play className="h-3 w-3" /> : <Pause className="h-3 w-3" />}
+            {paused ? <Play className="h-3 w-3" aria-hidden="true" /> : <Pause className="h-3 w-3" aria-hidden="true" />}
             {paused ? 'Spin' : 'Pause'}
           </button>
           <button
@@ -336,7 +356,7 @@ export const OrbitLedger3D: React.FC<OrbitLedger3DProps> = ({
             onClick={resetOrbit}
             className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/10 px-2 py-1 text-[10px] font-medium text-slate-200 hover:bg-white/20"
           >
-            <RotateCcw className="h-3 w-3" />
+            <RotateCcw className="h-3 w-3" aria-hidden="true" />
             Reset
           </button>
           <span
@@ -344,7 +364,7 @@ export const OrbitLedger3D: React.FC<OrbitLedger3DProps> = ({
               highRisk ? 'bg-rose-500/20 text-rose-200 ring-1 ring-rose-400/50' : 'bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-400/50'
             }`}
           >
-            {highRisk ? <ShieldAlert className="h-3 w-3" /> : <ShieldCheck className="h-3 w-3" />}
+            {highRisk ? <ShieldAlert className="h-3 w-3" aria-hidden="true" /> : <ShieldCheck className="h-3 w-3" aria-hidden="true" />}
             {highRisk ? `HIGH RISK (${riskScore.toFixed(1)})` : `CLEAN (${riskScore.toFixed(1)})`}
           </span>
         </div>
@@ -352,11 +372,15 @@ export const OrbitLedger3D: React.FC<OrbitLedger3DProps> = ({
 
       <canvas
         ref={canvasRef}
+        role="img"
+        tabIndex={0}
+        aria-label={`Interactive 3D risk and hop projection for ${txId} on ${accountId}. Use arrow keys to rotate or Space to pause.`}
+        onKeyDown={handleCanvasKeyDown}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
-        className={`h-64 w-full touch-none rounded-xl border border-white/15 bg-[#0B1422]/80 ${
+        className={`h-64 w-full touch-none rounded-xl border border-white/15 bg-[#0B1422]/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D6B26B] ${
           isDragging ? 'cursor-grabbing' : 'cursor-grab'
         }`}
       />

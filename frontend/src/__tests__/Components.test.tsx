@@ -50,8 +50,16 @@ describe('Interactive UI components & voice fallback coverage', () => {
     expect(screen.getByText('HIGH RISK (91.4)')).toBeInTheDocument();
 
     const pauseBtn = screen.getByRole('button', { name: /Pause/i });
+    expect(pauseBtn).toHaveAttribute('aria-pressed', 'false');
     fireEvent.click(pauseBtn);
-    expect(screen.getByRole('button', { name: /Spin/i })).toBeInTheDocument();
+    const spinBtn = screen.getByRole('button', { name: /Spin/i });
+    expect(spinBtn).toHaveAttribute('aria-pressed', 'true');
+
+    // Keyboard rotation and Space toggle on focusable canvas img landmark
+    const canvas = screen.getByRole('img', { name: /Interactive 3D risk and hop projection/i });
+    fireEvent.keyDown(canvas, { key: 'ArrowRight' });
+    fireEvent.keyDown(canvas, { key: ' ' });
+    expect(screen.getByRole('button', { name: /Pause/i })).toHaveAttribute('aria-pressed', 'false');
 
     fireEvent.click(screen.getByRole('button', { name: /Reset/i }));
   });

@@ -202,6 +202,7 @@ export const CustomerClarityView: React.FC<CustomerClarityViewProps> = ({
           <div className="mt-1 flex flex-wrap items-center gap-2">
             <input
               type="text"
+              aria-label="Lookup by Case ID or Account ID"
               value={lookupQuery}
               onChange={(e) => setLookupQuery(e.target.value)}
               placeholder="Lookup by Case ID or Account ID (e.g., ACC-1126, VY-2026-0842)…"
@@ -630,8 +631,9 @@ export const CustomerClarityView: React.FC<CustomerClarityViewProps> = ({
                     Download
                   </button>
                   <button
+                    type="button"
                     onClick={() => {
-                      const win = window.open('', '_blank', 'width=720,height=560');
+                      const win = window.open('', '_blank', 'noopener,noreferrer,width=720,height=560');
                       if (win) {
                         win.document.write(displayedReceipt.html);
                         win.document.close();
@@ -639,7 +641,7 @@ export const CustomerClarityView: React.FC<CustomerClarityViewProps> = ({
                     }}
                     className="inline-flex items-center gap-1 rounded-lg border border-[#D4DCE8] bg-white px-2.5 py-1 text-[11px] font-medium text-[#1D3754] hover:bg-[#EEF2F7]"
                   >
-                    <Printer className="h-3 w-3" />
+                    <Printer className="h-3 w-3" aria-hidden="true" />
                     Print
                   </button>
                 </div>

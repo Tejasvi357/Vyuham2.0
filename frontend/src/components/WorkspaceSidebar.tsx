@@ -36,7 +36,11 @@ export const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
   onOpenLegal,
   onSelectCaseId,
 }) => (
-  <aside className="hidden w-[264px] shrink-0 flex-col border-r border-[#E7E3DA] bg-[#F7F5F0] lg:flex">
+  <aside
+    id="workspace-sidebar"
+    aria-label="Workspace navigation sidebar"
+    className="hidden w-[264px] shrink-0 flex-col border-r border-[#E7E3DA] bg-[#F7F5F0] lg:flex"
+  >
     <div className="flex items-center gap-3 px-4 pt-5 pb-4">
       <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#1D3754] text-[#D6B26B] shadow-sm">
         <Landmark className="h-5 w-5" aria-hidden="true" />

@@ -50,6 +50,17 @@ describe('LIBR surgical hold & fallback calculation invariants', () => {
 
     const escalatedCase = FALLBACK_CASES.find((c) => c.status === 'POLICE_ESCALATED')!;
     expect(buildFallbackReceipt(escalatedCase).doc_type).toBe('escalation_packet');
+
+    // Escapes XSS HTML payloads safely in offline printable receipt HTML
+    const malicious = {
+      ...holdCase,
+      bank: '<script>alert(1)</script>Bank',
+      account_id: '<img src=x onerror=alert(1)>',
+    };
+    const safeHtml = buildFallbackReceipt(malicious).html;
+    expect(safeHtml).not.toContain('<script>');
+    expect(safeHtml).toContain('&lt;script&gt;alert(1)&lt;/script&gt;Bank');
+    expect(safeHtml).toContain('&lt;img src=x onerror=alert(1)&gt;');
   });
 
   it('maps demo scenarios to score responses and brief summaries without blanks', () => {

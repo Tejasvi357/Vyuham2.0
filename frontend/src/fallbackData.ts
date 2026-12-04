@@ -563,6 +563,15 @@ export const FALLBACK_METRICS: MetricsResponse = {
   },
 };
 
+export function escapeHtml(value: unknown): string {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 export function buildFallbackReceipt(c: HoldCase): ReceiptResponse {
   const docType =
     c.status === 'CLEARED'
@@ -571,6 +580,11 @@ export function buildFallbackReceipt(c: HoldCase): ReceiptResponse {
       ? 'escalation_packet'
       : 'hold_receipt';
   const sha = `OFFLINE-${c.case_id.replace(/[^A-Z0-9]/g, '')}-SHA256`;
+  const safeCaseId = escapeHtml(c.case_id);
+  const safeAccountId = escapeHtml(c.account_id);
+  const safeBank = escapeHtml(c.bank);
+  const safeStatus = escapeHtml(c.status);
+  const safeStation = escapeHtml(c.police_jurisdiction?.police_station || '');
   return {
     case_id: c.case_id,
     doc_type: docType,
@@ -582,6 +596,6 @@ export function buildFallbackReceipt(c: HoldCase): ReceiptResponse {
       held_amount_inr: c.held_amount,
       free_balance_inr: c.free_balance,
     },
-    html: `<!doctype html><html><body style="font-family:Segoe UI,Arial,sans-serif;padding:24px;"><h2>Vyuham RBI Receipt — ${c.case_id}</h2><p>Account: ${c.account_id} (${c.bank}) | Status: ${c.status}</p><p>Held: ₹${c.held_amount.toLocaleString('en-IN')} | Free Balance: ₹${c.free_balance.toLocaleString('en-IN')} | Fee: ₹0.00</p><p>Jurisdiction: ${c.police_jurisdiction.police_station}</p></body></html>`,
+    html: `<!doctype html><html><body style="font-family:Segoe UI,Arial,sans-serif;padding:24px;"><h2>Vyuham RBI Receipt — ${safeCaseId}</h2><p>Account: ${safeAccountId} (${safeBank}) | Status: ${safeStatus}</p><p>Held: ₹${c.held_amount.toLocaleString('en-IN')} | Free Balance: ₹${c.free_balance.toLocaleString('en-IN')} | Fee: ₹0.00</p><p>Jurisdiction: ${safeStation}</p></body></html>`,
   };
 }

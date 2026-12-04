@@ -539,11 +539,14 @@ export function App() {
         <header className="flex flex-wrap items-center justify-between gap-3 bg-white px-5 py-3.5 border-b border-[#E7E3DA]">
           <div className="flex items-center gap-3">
             <button
+              type="button"
               onClick={() => setSidebarOpen((v) => !v)}
               aria-label="Toggle sidebar"
+              aria-expanded={sidebarOpen}
+              aria-controls="workspace-sidebar"
               className="rounded-lg border border-[#E7E3DA] p-1.5 text-slate-600 hover:bg-[#FAF9F6]"
             >
-              <PanelLeft className="h-4 w-4" />
+              <PanelLeft className="h-4 w-4" aria-hidden="true" />
             </button>
 
             <div className="flex h-10 w-10 items-center justify-center rounded-full border border-[#D6B26B] bg-[#FBF7EE] text-[#1D3754]">
