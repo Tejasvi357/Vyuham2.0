@@ -217,8 +217,9 @@ vyuham/
 ### Team & Contributors (`Team Athena / COC-140`)
 - **Project:** Vyuham (`PS-FIN-03` — *Build an Intelligent Financial Fraud & Risk Detection Network*)
 - **Contributors:**
-  - **Varshitha Gedda** — Architecture, 3-Signal ML Engine, RBI Compliance & Full-Stack Integration
-  - **Niyathi Maddi** ([@Niyathi-maddi](https://github.com/Niyathi-maddi)) — Frontend UI/UX, Customer Clarity & QA Verification
+  - **Varshitha Gedda** — Architecture, 3-Signal ML Engine & RBI Compliance 
+  - **Niyathi Maddi** ([@Niyathi-maddi](https://github.com/Niyathi-maddi)) — Customer Clarity & QA Verification
+  -  **Tejasvi KNS** — Frontend UI/UX, 3-Signal ML Engine & Full-Stack Integration
 
 ### Fintech QA & Compliance Verification Checklist
 - [ ] **Investigator Risk & SLA Checks:** Verify seeded cases (`VY-2026-0842`–`VY-2026-0845`), 3-signal breakdown, `OrbitLedger3D` graph, and 7+7+30 SLA stage buttons (`01`–`05`, `+3d`, `+8d`, `+31d`) log entries in **5-Year Audit Vault**.
