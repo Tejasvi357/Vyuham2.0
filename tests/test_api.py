@@ -1,0 +1,103 @@
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+ROOT_DIR = Path(__file__).resolve().parent.parent
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
+
+from api_server import app  # noqa: E402
+
+
+@pytest.fixture
+def client() -> TestClient:
+    return TestClient(app)
+
+
+def test_health_and_metrics_endpoints(client: TestClient) -> None:
+    health = client.get("/api/health")
+    assert health.status_code == 200
+    h = health.json()
+    assert h["status"] == "ok"
+    assert h["total_accounts"] >= 100
+    assert h["active_cases"] >= 4
+
+    metrics = client.get("/api/metrics")
+    assert metrics.status_code == 200
+    m = metrics.json()
+    assert m["evaluated_live"] is True
+    assert m["Precision"] >= 90.0
+    assert m["Recall"] >= 90.0
+    assert m["F1-Score"] >= 90.0
+    assert m["clean_cashflow_preserved_pct"] >= 95.0
+
+
+def test_all_six_scenarios_score_and_feedback_adaptation(client: TestClient) -> None:
+    demos_res = client.get("/api/demo/scenarios")
+    assert demos_res.status_code == 200
+    scenarios = demos_res.json()["scenarios"]
+    assert len(scenarios) == 6
+
+    typologies_seen = set()
+    for sc in scenarios:
+        typologies_seen.add(sc["typology"])
+        res = client.post("/api/score", json=sc["features"])
+        assert res.status_code == 200
+        body = res.json()
+        assert body["typology"] == sc["typology"]
+        assert pytest.approx(body["total_balance"], abs=0.02) == (
+            body["free_balance"] + body["held_amount"]
+        )
+        if sc["typology"] == "INNOCENT_SPLIT":
+            assert body["predicted_fraud"] == 0
+            assert body["held_amount"] == 0.0
+        else:
+            assert body["predicted_fraud"] == 1
+            assert body["held_amount"] > 0.0
+
+    assert typologies_seen == {
+        "COORDINATED_TXN",
+        "ACCOUNT_TAKEOVER",
+        "FAKE_MERCHANT",
+        "MONEY_LAUNDERING",
+        "IDENTITY_THEFT",
+        "INNOCENT_SPLIT",
+    }
+
+    fb = client.post(
+        "/api/feedback",
+        json={
+            "tx_id": "TXN-19001",
+            "account_id": "ACC-1126",
+            "decision": "confirm_fraud",
+            "dominant_signal": "graph",
+        },
+    )
+    assert fb.status_code == 200
+    fb_data = fb.json()["feedback"]
+    assert fb_data["decision"] == "confirm_fraud"
+    assert pytest.approx(sum(fb_data["updated_weights"].values()), abs=0.01) == 1.0
+
+
+def test_copilot_endpoints_and_error_validation(client: TestClient) -> None:
+    first_tx = client.get("/api/demo/scenarios").json()["scenarios"][0]["tx_id"]
+    brief_res = client.post("/api/copilot/brief", json={"tx_id": first_tx})
+    assert brief_res.status_code == 200
+    assert "brief" in brief_res.json()
+
+    ask_res = client.post(
+        "/api/copilot/ask",
+        json={"question": "Can I pay my rent?", "case_id": "VY-2026-0842", "lang": "en-IN"},
+    )
+    assert ask_res.status_code == 200
+    assert len(ask_res.json()["answer"]) > 10
+
+    assert client.post("/api/feedback", json={"decision": "BAD"}).status_code == 400
+    assert client.post("/api/hold/advance", json={"days": -3}).status_code == 400
+    assert client.get("/api/receipt/VY-MISSING").status_code == 404
+    assert client.post("/api/copilot/brief", json={"tx_id": "TXN-MISSING"}).status_code == 404
+    assert client.post("/api/score", json={"amount": "invalid"}).status_code == 422

@@ -25,6 +25,11 @@ import {
   TableHeader,
   TableRow,
 } from '../components/ui/table';
+import {
+  RBI_SLA_MILESTONES,
+  formatInr,
+  resolveSlaStageDetails,
+} from '../lib/vyuhamHelpers';
 import type { AuditEntry, HoldCase, MetricsResponse, ScoreResponse } from '../types';
 
 interface ComplianceViewProps {
@@ -37,25 +42,6 @@ interface ComplianceViewProps {
   onAdvanceClock: (days: number, officerAction?: string, targetStage?: string) => void;
   onRefreshMetrics: () => void;
   busy: boolean;
-}
-
-const SLA_STEPS = [
-  { key: 'day0', label: 'Day 0 Hold', sub: 'LIBR Lien Placed' },
-  { key: 'cust7', label: '7-Day Customer', sub: 'Proof Window' },
-  { key: 'bank7', label: '7-Day Bank', sub: 'Compliance Review' },
-  { key: 'pol30', label: '30-Day Police', sub: 'NCRP / PIN Referral' },
-  { key: 'rel31', label: 'Day-31 Auto-Release', sub: 'Statutory Cap' },
-];
-
-function getActiveStepIndex(c: HoldCase | null): number {
-  if (!c) return 0;
-  if (c.status === 'CLEARED' || c.officer_decision?.action === 'AUTO_RELEASE_DAY31' || c.days_elapsed >= 31) {
-    return 4;
-  }
-  if (c.status === 'POLICE_ESCALATED') return 3;
-  if (c.status === 'PROOF_SUBMITTED') return 2;
-  if (c.days_elapsed >= 1) return 1;
-  return 0;
 }
 
 export const ComplianceView: React.FC<ComplianceViewProps> = ({
@@ -71,8 +57,8 @@ export const ComplianceView: React.FC<ComplianceViewProps> = ({
 }) => {
   const [bottomTab, setBottomTab] = useState<'audit' | 'ieee'>('audit');
 
-  const previewHeld = activeCase ? activeCase.held_amount : scoreResult?.held_amount ?? 85000;
-  const previewFree = activeCase ? activeCase.free_balance : scoreResult?.free_balance ?? 65000;
+  const previewHeld = Math.max(0, activeCase ? activeCase.held_amount : scoreResult?.held_amount ?? 85000);
+  const previewFree = Math.max(0, activeCase ? activeCase.free_balance : scoreResult?.free_balance ?? 65000);
   const previewStation =
     activeCase?.nearest_police_station ||
     activeCase?.police_jurisdiction?.police_station ||
@@ -84,7 +70,7 @@ export const ComplianceView: React.FC<ComplianceViewProps> = ({
     'Chennai South Cyber Crime Wing (CCB)';
   const previewPin = activeCase?.pin_code || scoreResult?.pin_code || '600042';
 
-  const activeStepIdx = getActiveStepIndex(activeCase);
+  const { activeIndex: activeStepIdx } = resolveSlaStageDetails(activeCase, currentDay);
 
   return (
     <div className="space-y-5">
@@ -130,7 +116,7 @@ export const ComplianceView: React.FC<ComplianceViewProps> = ({
               Targeted Held Amount (LIBR)
             </div>
             <div className="mt-1 font-serif text-2xl font-semibold text-[#1A2433]">
-              ₹{previewHeld.toLocaleString('en-IN')}
+              {formatInr(previewHeld)}
             </div>
             <div className="mt-1 text-[11px] text-amber-900">
               Ring-fenced at ₹0 fee · No blanket freeze
@@ -146,7 +132,7 @@ export const ComplianceView: React.FC<ComplianceViewProps> = ({
               Free-to-Spend Balance
             </div>
             <div className="mt-1 font-serif text-2xl font-semibold text-[#1A2433]">
-              ₹{previewFree.toLocaleString('en-IN')}
+              {formatInr(previewFree)}
             </div>
             <div className="mt-1 text-[11px] text-emerald-900">
               100% available for rent, groceries &amp; EMIs
@@ -221,16 +207,15 @@ export const ComplianceView: React.FC<ComplianceViewProps> = ({
 
         {/* Horizontal 5-Milestone Clickable Stepper */}
         <div className="grid grid-cols-2 gap-2 md:grid-cols-5">
-          {SLA_STEPS.map((st, idx) => {
+          {RBI_SLA_MILESTONES.map((st, idx) => {
             const reached = idx <= activeStepIdx;
             const current = idx === activeStepIdx;
-            const stageDays = idx === 0 ? 0 : idx === 1 ? 3 : idx === 2 ? 6 : idx === 3 ? 8 : 31;
             return (
               <button
                 key={st.key}
                 type="button"
                 disabled={busy}
-                onClick={() => onAdvanceClock(stageDays, undefined, st.key)}
+                onClick={() => onAdvanceClock(st.stageDays, undefined, st.key)}
                 className={`rounded-xl border p-3 text-left transition hover:border-[#1D3754] disabled:opacity-60 ${
                   current
                     ? 'border-[#1D3754] bg-[#EEF2F7] ring-1 ring-[#1D3754]/20'

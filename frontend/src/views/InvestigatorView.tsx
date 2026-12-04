@@ -25,6 +25,7 @@ import { AnimatedBeam } from '../components/magicui/animated-beam';
 import { AnimatedCircularProgressBar } from '../components/magicui/animated-circular-progress-bar';
 import { AnimatedList } from '../components/magicui/animated-list';
 import { Badge } from '../components/ui/badge';
+import { computeBalancePercentages, formatInr } from '../lib/vyuhamHelpers';
 import { speakGuidance, stopSpeaking } from '../voice';
 import type {
   AlertItem,
@@ -143,9 +144,10 @@ export const InvestigatorView: React.FC<InvestigatorViewProps> = ({
   const graphSig = scoreResult?.signal_breakdown?.graph;
   const prof = scoreResult?.account_profile;
 
-  const totalBal = Math.max(1, scoreResult?.total_balance || 1);
-  const freePct = Math.min(100, Math.round(((scoreResult?.free_balance || 0) / totalBal) * 100));
-  const heldPct = Math.max(0, 100 - freePct);
+  const { freePct, heldPct } = computeBalancePercentages(
+    scoreResult?.free_balance ?? 54000,
+    scoreResult?.held_amount ?? 85000
+  );
 
   // Deterministic per-case / live edge flow series for Mule / Transaction Flow Chart
   const flowSeries = (() => {
@@ -222,7 +224,7 @@ export const InvestigatorView: React.FC<InvestigatorViewProps> = ({
             Clean Cashflow Free
           </div>
           <div className="mt-1 font-serif text-2xl font-semibold text-emerald-800">
-            ₹{(scoreResult?.free_balance ?? 54000).toLocaleString('en-IN')}
+            {formatInr(scoreResult?.free_balance ?? 54000)}
           </div>
           <div className="text-[11px] text-emerald-700">
             {freePct}% protected (₹0 hold fee)
@@ -535,7 +537,7 @@ export const InvestigatorView: React.FC<InvestigatorViewProps> = ({
                     <div className="flex items-center justify-between text-xs font-semibold text-[#1A2433]">
                       <span>Clean vs. Surgical-Hold Balance Split (LIBR)</span>
                       <span className="font-mono text-[11px] text-slate-500">
-                        Total ₹{totalBal.toLocaleString('en-IN')}
+                        Total {formatInr(scoreResult.total_balance)}
                       </span>
                     </div>
                     <div className="flex h-4 w-full overflow-hidden rounded-full bg-[#E7E3DA]">

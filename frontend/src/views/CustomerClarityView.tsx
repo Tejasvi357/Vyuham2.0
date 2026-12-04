@@ -18,6 +18,7 @@ import {
 import { TiltGlassCard } from '../components/TiltGlassCard';
 import { Progress } from '../components/ui/progress';
 import { buildFallbackReceipt } from '../fallbackData';
+import { computeBalancePercentages, formatInr } from '../lib/vyuhamHelpers';
 import { speakGuidance, startSpeechRecognition, stopSpeaking } from '../voice';
 import type { CopilotBriefResponse, HoldCase, ReceiptResponse, ScoreResponse } from '../types';
 
@@ -73,8 +74,9 @@ export const CustomerClarityView: React.FC<CustomerClarityViewProps> = ({
   );
   const [voiceTranscript, setVoiceTranscript] = useState('');
 
-  const heldAmt = activeCase ? activeCase.held_amount : scoreResult?.held_amount ?? 85000;
-  const freeAmt = activeCase ? activeCase.free_balance : scoreResult?.free_balance ?? 65000;
+  const heldAmt = Math.max(0, activeCase ? activeCase.held_amount : scoreResult?.held_amount ?? 85000);
+  const freeAmt = Math.max(0, activeCase ? activeCase.free_balance : scoreResult?.free_balance ?? 65000);
+  const { freePct, heldPct } = computeBalancePercentages(freeAmt, heldAmt);
   const caseLabel = activeCase?.case_id || scoreResult?.tx_id || 'VY-2026-0842';
 
   const enMessage =
@@ -309,14 +311,13 @@ export const CustomerClarityView: React.FC<CustomerClarityViewProps> = ({
               Balance Split Indicator (Free-to-Spend Salary vs. Held Amount)
             </span>
             <span className="font-mono text-[11px] text-emerald-800 font-semibold">
-              {Math.round((freeAmt / Math.max(1, freeAmt + heldAmt)) * 100)}% Free ·{' '}
-              {Math.round((heldAmt / Math.max(1, freeAmt + heldAmt)) * 100)}% Held
+              {freePct}% Free · {heldPct}% Held
             </span>
           </div>
-          <Progress value={Math.round((freeAmt / Math.max(1, freeAmt + heldAmt)) * 100)} />
+          <Progress value={freePct} />
           <div className="flex justify-between text-[11px] text-slate-600">
-            <span>Clean Free: ₹{freeAmt.toLocaleString('en-IN')}</span>
-            <span>Targeted Hold: ₹{heldAmt.toLocaleString('en-IN')}</span>
+            <span>Clean Free: {formatInr(freeAmt)}</span>
+            <span>Targeted Hold: {formatInr(heldAmt)}</span>
           </div>
         </div>
       </div>

@@ -1,4 +1,5 @@
 import { FALLBACK_SCENARIOS, scenarioToScoreResponse } from './fallbackData';
+import { getRiskSeverity } from './lib/vyuhamHelpers';
 import type { AlertItem, DemoScenario, HoldCase, ScoreResponse } from './types';
 
 type RawObj = Record<string, any>;
@@ -121,12 +122,7 @@ export function normalizeScenario(raw: RawObj, idx: number): DemoScenario {
 export function normalizeAlert(raw: RawObj): AlertItem {
   const rs = Number(pick(raw, 'risk_score', 'riskScore', 80));
   const amt = Number(pick(raw, 'amount', 'amount', 50000));
-  const sev = pick(
-    raw,
-    'severity',
-    'severity',
-    rs >= 90 ? 'CRITICAL' : rs >= 75 ? 'HIGH' : rs >= 45 ? 'MEDIUM' : 'LOW'
-  );
+  const sev = pick(raw, 'severity', 'severity', getRiskSeverity(rs));
   return {
     ...(raw as AlertItem),
     tx_id: pick(raw, 'tx_id', 'txId', 'TXN-19001'),
