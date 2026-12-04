@@ -225,25 +225,37 @@ Vyuham/
 
 ---
 
-## 7. Quickstart, Tests, Benchmarks & Privacy Guarantees
+## 7. Quickstart, Testing & Authentication, Benchmarks & Privacy
 
-### Local Setup & Automated Test Suite
+### Local Setup
 
 ```bash
 # 1. Install backend & test dependencies, then start FastAPI backend (:8000)
 cp .env.example .env   # Add GEMINI_API_KEY (optional: offline fallback works out of the box)
 pip install -r requirements.txt
-pytest -v tests/
 uvicorn api_server:app --reload --port 8000
 
-# 2. Install frontend dependencies, run Vitest + TypeScript + build, or start dev server (:5173)
+# 2. Install frontend dependencies and start dev server (:5173)
 cd frontend
 cp .env.example .env   # VITE_API_BASE_URL=http://localhost:8000
 npm install
-npm test               # Runs Vitest (17 tests across helpers, portals, auth gate, a11y)
-npx tsc -b && npm run build
 npm run dev
 ```
+
+### Testing & Authentication
+
+- **Automated Test Suite (No External Credentials Required):**
+  ```bash
+  # Backend FastAPI, ML, LIBR & RBI SOP tests
+  pytest -v tests/
+
+  # Frontend Vitest suite (uses mocked Firebase auth & deterministic offline fixtures)
+  cd frontend && npm test
+  npx tsc -b && npm run build
+  ```
+- **Live Portal Access for Evaluators & Judges:**
+  - **Public Customer Access (No Sign-In Required):** Switch to **3. Customer Clarity** or click **Customer Account Lookup** to inspect `VY-2026-0842`–`VY-2026-0845`, LIBR clean vs. held balances, bilingual Tamil/English guidance, and zero-fee SHA-256 receipts immediately without signing in.
+  - **Investigator & Compliance Portals:** Protected via Firebase Authentication. Evaluators can click **Register new officer credentials** on the Investigator login screen to create a temporary officer account or sign in via Google Officer SSO.
 
 ### Evaluated Benchmark Results (`GET /api/metrics` over 8,900 Transactions)
 
