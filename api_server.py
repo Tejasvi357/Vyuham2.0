@@ -20,8 +20,12 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+from sklearn.ensemble import IsolationForest, RandomForestClassifier
 from sklearn.metrics import accuracy_score, confusion_matrix, f1_score, precision_score, recall_score
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import StandardScaler
 
+from train_vyuham import PIN_POLICE_DIRECTORY
 from vyuham_addons import VyuhamAddonsManager, hmac_hash
 from vyuham_gemini import GEMINI_MODEL_ID, answer_case_question, generate_copilot_brief
 
@@ -43,13 +47,74 @@ app.add_middleware(
 )
 
 
+DEFAULT_FEATURE_COLS: List[str] = [
+    "amount_ratio",
+    "amount_z",
+    "is_off_hour",
+    "dwell_time_sec",
+    "rapid_passthrough",
+    "smurf_micro_flag",
+    "shared_device_accounts",
+    "shared_ip_accounts",
+    "new_device_flag",
+    "src_out_degree",
+    "dst_in_degree",
+    "fan_asymmetry",
+    "dst_pagerank_x1k",
+    "min_kyc_age_risk",
+]
+
+
+def _rebuild_model_bundle(tx_df: pd.DataFrame, feature_cols: List[str]) -> Dict[str, Any]:
+    """Rebuild the 3-signal model bundle when vyuham_model.pkl cannot unpickle across Python/sklearn versions."""
+    X = tx_df[feature_cols].values.astype(float)
+    y = tx_df["is_fraud"].values.astype(int)
+    X_train, _, y_train, _ = train_test_split(X, y, test_size=0.25, random_state=42, stratify=y)
+    scaler = StandardScaler()
+    X_train_scaled = scaler.fit_transform(X_train)
+    iso_forest = IsolationForest(n_estimators=150, contamination=0.05, random_state=42)
+    iso_forest.fit(X_train_scaled[y_train == 0])
+    iso_train_feat = (-iso_forest.score_samples(X_train_scaled)).reshape(-1, 1)
+    X_train_fused = np.hstack([X_train_scaled, iso_train_feat])
+    rf_clf = RandomForestClassifier(
+        n_estimators=160,
+        max_depth=10,
+        class_weight="balanced",
+        random_state=42,
+    )
+    rf_clf.fit(X_train_fused, y_train)
+    return {
+        "scaler": scaler,
+        "isolation_forest": iso_forest,
+        "classifier": rf_clf,
+        "feature_cols": feature_cols,
+        "pin_police_directory": PIN_POLICE_DIRECTORY,
+    }
+
+
 def _load_runtime_artifacts() -> Dict[str, Any]:
-    with open(BASE_DIR / "vyuham_model.pkl", "rb") as f:
-        model_bundle = pickle.load(f)
     accounts_df = pd.read_csv(BASE_DIR / "vyuham_accounts.csv")
     tx_df = pd.read_csv(BASE_DIR / "vyuham_transactions.csv")
     with open(BASE_DIR / "vyuham_metrics.json", "r", encoding="utf-8") as f:
         metrics_json = json.load(f)
+
+    model_bundle: Optional[Dict[str, Any]] = None
+    pkl_path = BASE_DIR / "vyuham_model.pkl"
+    if pkl_path.exists():
+        try:
+            with open(pkl_path, "rb") as f:
+                candidate = pickle.load(f)
+            cols = candidate["feature_cols"]
+            sample_row = tx_df[cols].iloc[:1].values.astype(float)
+            scaled = candidate["scaler"].transform(sample_row)
+            iso_s = (-candidate["isolation_forest"].score_samples(scaled)).reshape(-1, 1)
+            candidate["classifier"].predict_proba(np.hstack([scaled, iso_s]))
+            model_bundle = candidate
+        except Exception:
+            model_bundle = None
+
+    if model_bundle is None:
+        model_bundle = _rebuild_model_bundle(tx_df, DEFAULT_FEATURE_COLS)
 
     accounts_map = accounts_df.set_index("account_id").to_dict(orient="index")
     addons = VyuhamAddonsManager(
