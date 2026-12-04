@@ -7,6 +7,7 @@ import {
   PhoneCall,
   Printer,
   Receipt,
+  Search,
   ShieldCheck,
   Upload,
   Volume2,
@@ -17,6 +18,8 @@ import type { CopilotBriefResponse, HoldCase, ReceiptResponse, ScoreResponse } f
 
 interface CustomerClarityViewProps {
   activeCase: HoldCase | null;
+  cases: HoldCase[];
+  onSelectCaseId: (caseId: string) => void;
   scoreResult: ScoreResponse | null;
   copilotBrief: CopilotBriefResponse | null;
   lang: 'en-IN' | 'ta-IN';
@@ -36,6 +39,8 @@ interface CustomerClarityViewProps {
 
 export const CustomerClarityView: React.FC<CustomerClarityViewProps> = ({
   activeCase,
+  cases,
+  onSelectCaseId,
   scoreResult,
   copilotBrief,
   lang,
@@ -47,6 +52,8 @@ export const CustomerClarityView: React.FC<CustomerClarityViewProps> = ({
   receipt,
   busy,
 }) => {
+  const [lookupQuery, setLookupQuery] = useState('');
+  const [lookupStatus, setLookupStatus] = useState<string | null>(null);
   const [speakingLang, setSpeakingLang] = useState<'en-IN' | 'ta-IN' | null>(null);
   const [listening, setListening] = useState(false);
   const [docType, setDocType] = useState('Salary Slip / Employment Proof');
@@ -112,8 +119,77 @@ export const CustomerClarityView: React.FC<CustomerClarityViewProps> = ({
     );
   };
 
+  const handleLookup = (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = lookupQuery.trim().toLowerCase();
+    if (!q) {
+      setLookupStatus('Enter an Account ID (e.g. ACC-1126) or Case ID (e.g. VY-2026-0842).');
+      return;
+    }
+    const match = cases.find(
+      (c) => c.case_id.toLowerCase() === q || c.account_id.toLowerCase() === q
+    );
+    if (match) {
+      onSelectCaseId(match.case_id);
+      setLookupStatus(`Loaded case ${match.case_id} for account ${match.account_id}.`);
+    } else {
+      setLookupStatus(`No active hold case matched "${lookupQuery.trim()}". Available: ${cases.map((c) => `${c.case_id} (${c.account_id})`).join(', ')}`);
+    }
+  };
+
   return (
     <div className="space-y-5">
+      {/* 0. Public Account / Case ID Lookup (No Investigator Sign-In Required) */}
+      <form
+        onSubmit={handleLookup}
+        className="rounded-2xl border border-[#E7E3DA] bg-white p-4 flex flex-wrap items-center justify-between gap-3"
+      >
+        <div className="min-w-[220px] flex-1">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-[#1D3754]">
+            Customer Self-Service Lookup (No Login Required)
+          </div>
+          <div className="mt-1 flex flex-wrap items-center gap-2">
+            <input
+              type="text"
+              value={lookupQuery}
+              onChange={(e) => setLookupQuery(e.target.value)}
+              placeholder="Lookup by Case ID or Account ID (e.g., ACC-1126, VY-2026-0842)…"
+              className="min-w-[240px] flex-1 rounded-xl border border-[#E7E3DA] bg-[#FAF9F6] px-3 py-2 text-xs text-[#1A2433] focus:border-[#1D3754] focus:outline-none"
+            />
+            <button
+              type="submit"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#1D3754] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#162C44]"
+            >
+              <Search className="h-3.5 w-3.5" />
+              Find Case
+            </button>
+          </div>
+          {lookupStatus && (
+            <div className="mt-1.5 text-[11px] text-slate-600">{lookupStatus}</div>
+          )}
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {cases.slice(0, 3).map((c) => (
+            <button
+              key={c.case_id}
+              type="button"
+              onClick={() => {
+                setLookupQuery(c.account_id);
+                onSelectCaseId(c.case_id);
+                setLookupStatus(`Viewing ${c.case_id} (${c.account_id}).`);
+              }}
+              className={`rounded-lg border px-2.5 py-1 font-mono text-[11px] transition ${
+                activeCase?.case_id === c.case_id
+                  ? 'border-[#1D3754] bg-[#EEF2F7] font-semibold text-[#1D3754]'
+                  : 'border-[#E7E3DA] bg-[#FAF9F6] text-slate-600 hover:bg-white'
+              }`}
+            >
+              {c.case_id} · {c.account_id}
+            </button>
+          ))}
+        </div>
+      </form>
+
       {/* 1. Calm Balance Split Banner */}
       <div className="rounded-2xl border border-[#E7E3DA] bg-white p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">

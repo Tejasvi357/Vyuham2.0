@@ -7,6 +7,7 @@ import {
   FileText,
   Landmark,
   Languages,
+  LogOut,
   PanelLeft,
   Plus,
   Scale,
@@ -15,6 +16,8 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { api } from './api';
+import { auth, onAuthStateChanged, signOut, type User } from './firebase';
+import { InvestigatorAuthGate } from './components/InvestigatorAuthGate';
 import { RbiLegalModal } from './components/RbiLegalModal';
 import { ComplianceView } from './views/ComplianceView';
 import { CustomerClarityView } from './views/CustomerClarityView';
@@ -32,6 +35,8 @@ import type {
 } from './types';
 
 export function App() {
+  const [authUser, setAuthUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [portal, setPortal] = useState<PortalTab>('investigator');
   const [legalOpen, setLegalOpen] = useState(false);
@@ -72,6 +77,14 @@ export function App() {
   const showToast = useCallback((msg: string) => {
     setToast(msg);
     setTimeout(() => setToast(null), 4000);
+  }, []);
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (user) => {
+      setAuthUser(user);
+      setAuthReady(true);
+    });
+    return () => unsub();
   }, []);
 
   const refreshCasesAndAudit = useCallback(async () => {
@@ -532,10 +545,27 @@ export function App() {
           </div>
 
           <div className="flex items-center gap-3">
-            <span className="hidden items-center gap-1.5 text-xs text-slate-500 sm:inline-flex">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#1D3754]" />
-              Sample workspace
-            </span>
+            {authUser ? (
+              <div className="inline-flex items-center gap-2 rounded-xl border border-[#E2DDD2] bg-[#FAF9F6] px-3 py-1.5 text-xs text-[#1A2433]">
+                <span className="h-2 w-2 rounded-full bg-emerald-600" />
+                <span className="max-w-[160px] truncate font-medium">
+                  {authUser.displayName || authUser.email || 'Officer'}
+                </span>
+                <button
+                  onClick={() => signOut(auth)}
+                  title="Sign out"
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#E2DDD2] bg-white px-2 py-0.5 text-[11px] font-medium text-slate-600 hover:text-rose-700"
+                >
+                  <LogOut className="h-3 w-3" />
+                  Sign out
+                </button>
+              </div>
+            ) : (
+              <span className="hidden items-center gap-1.5 text-xs text-slate-500 sm:inline-flex">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#1D3754]" />
+                {portal === 'customer' ? 'Public Customer Portal' : 'Officer Sign-In Required'}
+              </span>
+            )}
             <button
               onClick={() => setLegalOpen(true)}
               className="inline-flex items-center gap-2 rounded-xl border border-[#E2DDD2] bg-white px-3.5 py-2 text-xs font-medium text-[#1A2433] shadow-sm transition hover:border-[#1D3754]"
@@ -662,7 +692,18 @@ export function App() {
             )}
 
             {/* Active Portal View */}
-            {portal === 'investigator' && (
+            {(portal === 'investigator' || portal === 'compliance') && authReady && !authUser && (
+              <InvestigatorAuthGate
+                targetPortalLabel={
+                  portal === 'investigator'
+                    ? '1. Investigator Forensics'
+                    : '2. Bank Compliance & Police Escalation'
+                }
+                onSwitchToCustomer={() => setPortal('customer')}
+              />
+            )}
+
+            {portal === 'investigator' && authUser && (
               <InvestigatorView
                 scenarios={scenarios}
                 activeScenarioId={activeScenarioId}
@@ -682,7 +723,7 @@ export function App() {
               />
             )}
 
-            {portal === 'compliance' && (
+            {portal === 'compliance' && authUser && (
               <ComplianceView
                 activeCase={activeCase}
                 scoreResult={scoreResult}
@@ -702,6 +743,8 @@ export function App() {
             {portal === 'customer' && (
               <CustomerClarityView
                 activeCase={activeCase}
+                cases={cases}
+                onSelectCaseId={setActiveCaseId}
                 scoreResult={scoreResult}
                 copilotBrief={copilotBrief}
                 lang={lang}
