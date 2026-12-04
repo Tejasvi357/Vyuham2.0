@@ -20,7 +20,6 @@ import pandas as pd
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sklearn.ensemble import IsolationForest, RandomForestClassifier
 from sklearn.metrics import accuracy_score, confusion_matrix, f1_score, precision_score, recall_score
@@ -745,8 +744,3 @@ def get_receipt(
         return addons.get_receipt(case_id=case_id, doc_type=doc_type)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
-
-
-WEB_DIR = BASE_DIR / "web"
-if WEB_DIR.exists():
-    app.mount("/", StaticFiles(directory=str(WEB_DIR), html=True), name="web")

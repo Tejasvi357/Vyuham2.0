@@ -9,11 +9,8 @@ import {
   Languages,
   LogOut,
   PanelLeft,
-  Plus,
   Scale,
-  Shield,
   ShieldCheck,
-  UserCheck,
 } from 'lucide-react';
 import { api } from './api';
 import {
@@ -27,6 +24,14 @@ import {
   scenarioToScoreResponse,
 } from './fallbackData';
 import {
+  advanceOfflineClock,
+  applyOfflineFeedback,
+  buildOfflineCopilotAnswer,
+  createOfflineHold,
+  submitOfflineProof,
+  toCopilotBriefPayload,
+} from './lib/offlineCaseEngine';
+import {
   normalizeAlert,
   normalizeCase,
   normalizeScenario,
@@ -37,6 +42,7 @@ import { speakGuidance } from './voice';
 import { auth, onAuthStateChanged, signOut, type User } from './firebase';
 import { InvestigatorAuthGate } from './components/InvestigatorAuthGate';
 import { RbiLegalModal } from './components/RbiLegalModal';
+import { WorkspaceSidebar } from './components/WorkspaceSidebar';
 import { Tabs, TabsList, TabsTrigger } from './components/ui/tabs';
 import { ComplianceView } from './views/ComplianceView';
 import { CustomerClarityView } from './views/CustomerClarityView';
@@ -224,19 +230,7 @@ export function App() {
         const scored = await runScore(first.features, true);
         if (scored && mounted) {
           try {
-            const brief = await api.getCopilotBrief({
-              tx_id: scored.tx_id,
-              account_id: scored.account_id,
-              source: scored.source,
-              target: scored.target,
-              amount: scored.amount,
-              typology: scored.typology,
-              risk_score: scored.risk_score,
-              predicted_fraud: scored.predicted_fraud,
-              held_amount: scored.held_amount,
-              free_balance: scored.free_balance,
-              signals: scored.signals,
-            });
+            const brief = await api.getCopilotBrief(toCopilotBriefPayload(scored));
             if (mounted) setCopilotBrief(brief);
           } catch {
             if (mounted) setCopilotBrief(buildFallbackBrief(scored));
@@ -260,20 +254,7 @@ export function App() {
     if (scored) {
       setBriefLoading(true);
       try {
-        const brief = await api.getCopilotBrief({
-          tx_id: scored.tx_id,
-          account_id: scored.account_id,
-          source: scored.source,
-          target: scored.target,
-          amount: scored.amount,
-          typology: scored.typology,
-          risk_score: scored.risk_score,
-          predicted_fraud: scored.predicted_fraud,
-          held_amount: scored.held_amount,
-          free_balance: scored.free_balance,
-          signals: scored.signals,
-        });
-        setCopilotBrief(brief);
+        setCopilotBrief(await api.getCopilotBrief(toCopilotBriefPayload(scored)));
       } catch {
         setCopilotBrief(buildFallbackBrief(scored));
       } finally {
@@ -291,20 +272,7 @@ export function App() {
     if (!scoreResult) return;
     setBriefLoading(true);
     try {
-      const brief = await api.getCopilotBrief({
-        tx_id: scoreResult.tx_id,
-        account_id: scoreResult.account_id,
-        source: scoreResult.source,
-        target: scoreResult.target,
-        amount: scoreResult.amount,
-        typology: scoreResult.typology,
-        risk_score: scoreResult.risk_score,
-        predicted_fraud: scoreResult.predicted_fraud,
-        held_amount: scoreResult.held_amount,
-        free_balance: scoreResult.free_balance,
-        signals: scoreResult.signals,
-      });
-      setCopilotBrief(brief);
+      setCopilotBrief(await api.getCopilotBrief(toCopilotBriefPayload(scoreResult)));
     } catch {
       setCopilotBrief(buildFallbackBrief(scoreResult));
     } finally {
@@ -329,38 +297,22 @@ export function App() {
           res.feedback.updated_weights.graph * 100
         ).toFixed(1)}%.`
       );
-      const updatedMetrics = await api.getMetrics();
-      setMetrics(updatedMetrics);
+      setMetrics(await api.getMetrics());
     } catch {
-      const nextThreshold =
-        decision === 'CONFIRM_FRAUD'
-          ? Math.max(40, Number((riskThreshold - 1.5).toFixed(1)))
-          : Math.min(75, Number((riskThreshold + 2.0).toFixed(1)));
-      const nextGraphW =
-        decision === 'CONFIRM_FRAUD'
-          ? Math.min(0.55, Number((weights.graph + 0.03).toFixed(3)))
-          : Math.max(0.15, Number((weights.graph - 0.03).toFixed(3)));
-      const nextWeights = { ...weights, graph: nextGraphW };
-      setWeights(nextWeights);
-      setRiskThreshold(nextThreshold);
+      const offline = applyOfflineFeedback({
+        decision,
+        txId: scoreResult.tx_id,
+        currentDay,
+        riskThreshold,
+        weights,
+      });
+      setWeights(offline.nextWeights);
+      setRiskThreshold(offline.nextThreshold);
       setAuditLog((prev) => [
-        {
-          audit_id: `AUD-${String(prev.length + 1).padStart(4, '0')}`,
-          day: currentDay,
-          timestamp: '2026-12-04 Live IST',
-          actor: 'Fraud Investigator',
-          action: `FEEDBACK_${decision}`,
-          case_id: scoreResult.tx_id,
-          details: `Local adaptive feedback '${decision}' recorded. New threshold=${nextThreshold}.`,
-          severity: 'INFO',
-        },
+        { audit_id: `AUD-${String(prev.length + 1).padStart(4, '0')}`, ...offline.auditEntry },
         ...prev,
       ]);
-      setFeedbackBanner(
-        `Adaptive update (local): ${decision} logged. New threshold: ${nextThreshold}, Graph weight: ${(
-          nextGraphW * 100
-        ).toFixed(1)}%.`
-      );
+      setFeedbackBanner(offline.banner);
     }
   };
 
@@ -383,38 +335,15 @@ export function App() {
       setReceipt(res.hold_receipt);
       showToast(`Surgical Lien ${normCase.case_id} approved (₹0 fee, 0 EMIs bounced).`);
     } catch {
-      const newCaseId = `VY-2026-${Math.floor(850 + Math.random() * 140)}`;
-      const baseCase = activeCase || FALLBACK_CASES[0];
-      const created: HoldCase = {
-        ...baseCase,
-        case_id: newCaseId,
-        account_id: targetAcc,
-        tx_id: scoreResult?.tx_id || baseCase.tx_id,
-        held_amount: amt,
-        free_balance: scoreResult?.free_balance ?? baseCase.free_balance,
-        total_balance: (scoreResult?.free_balance ?? baseCase.free_balance) + amt,
-        risk_score: scoreResult?.risk_score ?? baseCase.risk_score,
-        status: 'HOLD_PLACED',
-        stage_label: 'Day 0 Hold',
-        days_elapsed: 0,
-      };
-      setCases((prev) => [created, ...prev]);
-      setActiveCaseId(newCaseId);
-      setReceipt(buildFallbackReceipt(created));
+      const offline = createOfflineHold({ activeCase, scoreResult, currentDay });
+      setCases((prev) => [offline.createdCase, ...prev]);
+      setActiveCaseId(offline.createdCase.case_id);
+      setReceipt(offline.receipt);
       setAuditLog((prev) => [
-        {
-          audit_id: `AUD-${String(prev.length + 1).padStart(4, '0')}`,
-          day: currentDay,
-          timestamp: '2026-12-04 Live IST',
-          actor: 'Senior Nodal Officer',
-          action: 'TARGETED_HOLD_PLACED',
-          case_id: newCaseId,
-          details: `Approved surgical LIBR hold of ₹${amt.toLocaleString('en-IN')} on ${targetAcc}.`,
-          severity: 'WARN',
-        },
+        { audit_id: `AUD-${String(prev.length + 1).padStart(4, '0')}`, ...offline.auditEntry },
         ...prev,
       ]);
-      showToast(`Surgical Lien ${newCaseId} approved offline (₹0 fee, 0 EMIs bounced).`);
+      showToast(`Surgical Lien ${offline.createdCase.case_id} approved offline (₹0 fee, 0 EMIs bounced).`);
     } finally {
       setBusy(false);
     }
@@ -442,118 +371,28 @@ export function App() {
           `Day 7+ non-response: ${res.auto_escalated_cases.join(', ')} escalated to PIN-mapped Police Station.`
         );
       } else if (res.auto_released_cases && res.auto_released_cases.length > 0) {
-        showToast(
-          `Day-31 Auto-Release triggered for ${res.auto_released_cases.join(', ')}.`
-        );
+        showToast(`Day-31 Auto-Release triggered for ${res.auto_released_cases.join(', ')}.`);
       } else if (officerAction) {
         showToast(`Officer action '${officerAction}' recorded on ${activeCase?.case_id}.`);
       } else if (targetStage) {
         showToast(`Simulated SLA stage '${targetStage}' for ${activeCase?.case_id}.`);
       }
     } catch {
-      const nextDay = currentDay + days;
-      const targetId = activeCase?.case_id || 'VY-2026-0842';
-      let actionLabel = `SIM_CLOCK_ADVANCED_${days}D`;
-      let detailMsg = `Simulation clock advanced +${days}d to Day ${nextDay}.`;
-      let sev = 'INFO';
-
-      setCurrentDay(nextDay);
-      setCases((prev) =>
-        prev.map((c) => {
-          if (c.case_id !== targetId && targetStage) return c;
-          const nextElapsed =
-            targetStage === 'day0'
-              ? 0
-              : targetStage === 'cust7'
-              ? 3
-              : targetStage === 'bank7'
-              ? 6
-              : targetStage === 'pol30'
-              ? 14
-              : targetStage === 'rel31'
-              ? 31
-              : Math.max(0, c.days_elapsed + days);
-
-          let nextStatus = c.status;
-          let nextStage = c.stage_label;
-          let nextHeld = c.held_amount;
-          let nextFree = c.free_balance;
-          let nextNcrp = c.ncrp_packet;
-
-          if (officerAction === 'approve_release' || targetStage === 'rel31' || nextElapsed >= 31) {
-            nextStatus = 'CLEARED';
-            nextStage = nextElapsed >= 31 ? 'Day-31 Auto-Release' : 'Cleared';
-            nextFree = c.total_balance;
-            nextHeld = 0;
-            actionLabel = nextElapsed >= 31 ? 'AUTO_RELEASE_DAY31' : 'OFFICER_APPROVED_RELEASE';
-            detailMsg = `${c.case_id} cleared on Day ${nextElapsed}; full ₹${nextFree.toLocaleString('en-IN')} unlocked.`;
-          } else if (
-            officerAction === 'escalate_police' ||
-            targetStage === 'pol30' ||
-            (c.status === 'HOLD_PLACED' && nextElapsed >= 7)
-          ) {
-            nextStatus = 'POLICE_ESCALATED';
-            nextStage = '30-Day Police';
-            nextNcrp = c.ncrp_packet || {
-              ncrp_ack_id: `NCRP-CFCFRMS-${c.case_id.slice(-4)}9A`,
-              fiu_str_ref: `FIU-IND-STR-2026-${c.case_id.slice(-4)}`,
-              trigger_reason: 'Day 7+ non-response / SLA escalation.',
-              escalated_day: nextDay,
-              escalated_at: '2026-12-04 Live IST',
-              circular_clause: 'RBI/2026-27/311–316 §4.2',
-              jurisdictional_police_station: c.police_jurisdiction.police_station,
-              cyber_crime_cell: c.police_jurisdiction.cyber_cell,
-              station_code: c.police_jurisdiction.station_code,
-              pin_code: c.pin_code,
-              held_amount_inr: c.held_amount,
-              free_clean_balance_inr: c.free_balance,
-              downstream_drain_inr: c.downstream_drain,
-            };
-            actionLabel = 'AUTO_POLICE_ESCALATION_DAY7';
-            detailMsg = `Day ${nextElapsed} escalation routed to ${c.police_jurisdiction.police_station}.`;
-            sev = 'CRITICAL';
-          } else if (targetStage === 'bank7') {
-            nextStatus = 'PROOF_SUBMITTED';
-            nextStage = '7-Day Bank';
-            actionLabel = 'SLA_STAGE_BANK7';
-            detailMsg = `Simulated stage '7-Day Bank' (Day ${nextElapsed}).`;
-          } else if (targetStage === 'cust7') {
-            nextStatus = 'HOLD_PLACED';
-            nextStage = '7-Day Customer';
-            actionLabel = 'SLA_STAGE_CUST7';
-            detailMsg = `Simulated stage '7-Day Customer' (Day ${nextElapsed}).`;
-          } else if (targetStage === 'day0') {
-            nextStatus = 'HOLD_PLACED';
-            nextStage = 'Day 0 Hold';
-            actionLabel = 'SLA_STAGE_DAY0';
-            detailMsg = `Simulated stage 'Day 0 Hold'.`;
-          }
-
-          return {
-            ...c,
-            days_elapsed: nextElapsed,
-            status: nextStatus,
-            stage_label: nextStage,
-            held_amount: nextHeld,
-            free_balance: nextFree,
-            ncrp_packet: nextNcrp,
-          };
-        })
-      );
+      const offline = advanceOfflineClock({
+        cases,
+        activeCaseId: activeCase?.case_id || 'VY-2026-0842',
+        currentDay,
+        days,
+        officerAction,
+        targetStage,
+      });
+      setCurrentDay(offline.nextDay);
+      setCases(offline.updatedCases);
       setAuditLog((prev) => [
-        {
-          audit_id: `AUD-${String(prev.length + 1).padStart(4, '0')}`,
-          day: nextDay,
-          timestamp: '2026-12-04 Live IST',
-          actor: 'Vyuham 7+7+30 SLA Engine',
-          action: actionLabel,
-          case_id: targetId,
-          details: detailMsg,
-          severity: sev,
-        },
+        { audit_id: `AUD-${String(prev.length + 1).padStart(4, '0')}`, ...offline.auditEntry },
         ...prev,
       ]);
-      showToast(detailMsg);
+      showToast(offline.toastMessage);
     } finally {
       setBusy(false);
     }
@@ -567,47 +406,20 @@ export function App() {
   }) => {
     setBusy(true);
     try {
-      const res = await api.submitProof({
-        case_id: activeCase?.case_id,
-        ...payload,
-      });
+      const res = await api.submitProof({ case_id: activeCase?.case_id, ...payload });
       await refreshCasesAndAudit();
-      const rec = await api.getReceipt(res.case.case_id);
-      setReceipt(rec);
+      setReceipt(await api.getReceipt(res.case.case_id));
       showToast(`Proof submitted for ${res.case.case_id} (${res.case.proof?.sha256_ref}).`);
     } catch {
       if (activeCase) {
-        const proofRef = `DOC-${activeCase.case_id.replace(/[^A-Z0-9]/g, '')}9F2A`;
-        const updatedCase: HoldCase = {
-          ...activeCase,
-          status: 'PROOF_SUBMITTED',
-          stage_label: '7-Day Bank',
-          proof: {
-            doc_type: payload.doc_type,
-            filename: payload.filename || 'source_of_funds_proof.pdf',
-            explanation: payload.explanation,
-            voice_transcript: payload.voice_transcript,
-            sha256_ref: proofRef,
-            submitted_day: currentDay,
-            submitted_at: '2026-12-04 Live IST',
-          },
-        };
-        setCases((prev) => prev.map((c) => (c.case_id === activeCase.case_id ? updatedCase : c)));
-        setReceipt(buildFallbackReceipt(updatedCase));
+        const offline = submitOfflineProof({ activeCase, currentDay, payload });
+        setCases((prev) => prev.map((c) => (c.case_id === activeCase.case_id ? offline.updatedCase : c)));
+        setReceipt(offline.receipt);
         setAuditLog((prev) => [
-          {
-            audit_id: `AUD-${String(prev.length + 1).padStart(4, '0')}`,
-            day: currentDay,
-            timestamp: '2026-12-04 Live IST',
-            actor: `Customer (${activeCase.account_id})`,
-            action: 'PROOF_SUBMITTED',
-            case_id: activeCase.case_id,
-            details: `Submitted ${payload.doc_type} (${proofRef}) via Customer Clarity Portal.`,
-            severity: 'INFO',
-          },
+          { audit_id: `AUD-${String(prev.length + 1).padStart(4, '0')}`, ...offline.auditEntry },
           ...prev,
         ]);
-        showToast(`Proof submitted for ${activeCase.case_id} (${proofRef}).`);
+        showToast(`Proof submitted for ${activeCase.case_id} (${offline.proofRef}).`);
       }
     } finally {
       setBusy(false);
@@ -661,11 +473,13 @@ export function App() {
       sourceTag = res.source || 'gemini-3.8-flash';
     } catch {
       sourceTag = 'offline_fallback';
-      if (useLang.startsWith('ta')) {
-        answerText = `${caseId} தொடர்பாக: சர்ச்சைக்குரிய ₹${held.toLocaleString('en-IN')} மட்டுமே தற்காலிக கட்டணமில்லா நிறுத்தத்தில் உள்ளது. உங்கள் சுத்தமான இருப்பு ₹${free.toLocaleString('en-IN')} வாடகை, மளிகை மற்றும் EMI-க்கு தடையின்றி பயன்படுத்தலாம். 7 நாட்களுக்குள் ஆதாரம் சமர்ப்பிக்கவும்.`;
-      } else {
-        answerText = `Under RBI/2026-27/311–316 for ${caseId}, only ₹${held.toLocaleString('en-IN')} is on a ₹0-fee targeted hold. Your clean balance of ₹${free.toLocaleString('en-IN')} stays 100% spendable for rent, groceries, and EMIs (7-day proof window, routed to ${station} only on non-response).`;
-      }
+      answerText = buildOfflineCopilotAnswer({
+        caseId,
+        heldAmount: held,
+        freeBalance: free,
+        policeStation: station,
+        lang: useLang,
+      });
     }
 
     setChatMessages((prev) => [
@@ -696,133 +510,19 @@ export function App() {
       </a>
       {/* Left Sidebar (Warm Ivory) */}
       {sidebarOpen && (
-        <aside className="hidden w-[264px] shrink-0 flex-col border-r border-[#E7E3DA] bg-[#F7F5F0] lg:flex">
-          {/* Brand Header */}
-          <div className="flex items-center gap-3 px-4 pt-5 pb-4">
-            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#1D3754] text-[#D6B26B] shadow-sm">
-              <Landmark className="h-5 w-5" />
-            </div>
-            <div>
-              <div className="font-serif text-lg font-semibold leading-tight text-[#1A2433]">
-                Vyuham
-              </div>
-              <div className="text-[10px] font-medium tracking-[0.12em] text-slate-500 uppercase">
-                Regulatory Case Workspace
-              </div>
-            </div>
-          </div>
-
-          {/* New Assessment Button */}
-          <div className="px-4 pb-4">
-            <button
-              onClick={() => {
-                if (scenarios[0]) handleSelectScenario(scenarios[0]);
-                setPortal('investigator');
-                setAssistantBanner(null);
-              }}
-              className="flex w-full items-center gap-2 rounded-xl border border-[#E5E0D5] bg-white px-3.5 py-2.5 text-xs font-medium text-[#1A2433] shadow-sm transition hover:border-[#C9A45C]"
-            >
-              <Plus className="h-3.5 w-3.5 text-slate-600" />
-              <span>New case review</span>
-            </button>
-          </div>
-
-          {/* Case Workspace Links */}
-          <div className="px-4 pb-4">
-            <div className="px-2 pb-1.5 text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
-              Case Workspace
-            </div>
-            <nav aria-label="Case workspace navigation" className="space-y-1">
-              {[
-                { id: 'investigator' as PortalTab, label: 'Investigator', icon: Shield },
-                { id: 'compliance' as PortalTab, label: 'Bank Compliance', icon: Scale },
-                { id: 'customer' as PortalTab, label: 'Customer Clarity', icon: UserCheck },
-              ].map((item) => {
-                const Icon = item.icon;
-                const active = portal === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    aria-current={active ? 'page' : undefined}
-                    onClick={() => setPortal(item.id)}
-                    className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-medium transition ${
-                      active
-                        ? 'bg-[#E8EEF5] text-[#1D3754]'
-                        : 'text-slate-600 hover:bg-white/70 hover:text-[#1A2433]'
-                    }`}
-                  >
-                    <span className="flex items-center gap-2.5">
-                      <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-                      {item.label}
-                    </span>
-                    {active && <span className="h-1.5 w-1.5 rounded-full bg-[#1D3754]" aria-hidden="true" />}
-                  </button>
-                );
-              })}
-
-              <button
-                onClick={() => setLegalOpen(true)}
-                className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-medium text-slate-600 transition hover:bg-white/70 hover:text-[#1A2433]"
-              >
-                <span className="flex items-center gap-2.5">
-                  <BookOpen className="h-3.5 w-3.5" />
-                  Legal reference
-                </span>
-                <ArrowUpRight className="h-3.5 w-3.5 text-slate-400" />
-              </button>
-            </nav>
-          </div>
-
-          {/* Sample Cases List */}
-          <div className="vyuham-scroll flex-1 overflow-y-auto px-4">
-            <div className="flex items-center justify-between px-2 pb-2 text-[10px] font-semibold tracking-wider text-slate-500 uppercase">
-              <span>Sample Cases ({String(cases.length).padStart(2, '0')})</span>
-            </div>
-            <div className="space-y-1.5">
-              {cases.map((c) => {
-                const active = activeCase?.case_id === c.case_id;
-                return (
-                  <button
-                    key={c.case_id}
-                    onClick={() => setActiveCaseId(c.case_id)}
-                    className={`flex w-full items-start gap-2.5 rounded-xl px-3 py-2.5 text-left transition ${
-                      active
-                        ? 'border border-[#E3D4B8] bg-[#F4EBDD] shadow-sm'
-                        : 'hover:bg-white/70'
-                    }`}
-                  >
-                    <FileText className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-500" />
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate font-mono text-xs font-semibold text-[#1A2433]">
-                        {c.case_id}
-                      </div>
-                      <div className="truncate text-[11px] text-slate-500">
-                        {c.stage_label || c.status.replace('_', ' ')} · Day {c.days_elapsed}
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Sidebar Footer */}
-          <div className="border-t border-[#E7E3DA] p-4 space-y-2.5">
-            <p className="text-[11px] italic text-slate-500">
-              Review with care. Protect with purpose.
-            </p>
-            <div className="flex items-center gap-2">
-              <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#1D3754] text-[10px] font-semibold text-white">
-                TA
-              </span>
-              <div className="text-[11px]">
-                <div className="font-semibold text-[#1A2433]">Team Athena</div>
-                <div className="text-[10px] text-slate-500">COC-140 · PS-FIN-03</div>
-              </div>
-            </div>
-          </div>
-        </aside>
+        <WorkspaceSidebar
+          portal={portal}
+          cases={cases}
+          activeCaseId={activeCase?.case_id || ''}
+          onNewCaseReview={() => {
+            if (scenarios[0]) handleSelectScenario(scenarios[0]);
+            setPortal('investigator');
+            setAssistantBanner(null);
+          }}
+          onSelectPortal={setPortal}
+          onOpenLegal={() => setLegalOpen(true)}
+          onSelectCaseId={setActiveCaseId}
+        />
       )}
 
       {/* Main Content Area */}

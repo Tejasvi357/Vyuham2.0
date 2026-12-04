@@ -93,6 +93,28 @@ def test_all_six_scenarios_score_and_feedback_adaptation(client: TestClient) -> 
     assert fb_data["decision"] == "confirm_fraud"
     assert pytest.approx(sum(fb_data["updated_weights"].values()), abs=0.01) == 1.0
 
+    fb_fp = client.post(
+        "/api/feedback",
+        json={
+            "tx_id": "TXN-15601",
+            "account_id": "ACC-1002",
+            "decision": "false_positive",
+            "dominant_signal": "behavioral",
+        },
+    )
+    assert fb_fp.status_code == 200
+    assert fb_fp.json()["feedback"]["decision"] == "false_positive"
+    assert fb_fp.json()["feedback"]["updated_threshold"] >= fb_data["updated_threshold"]
+
+    tx_filtered = client.get("/api/transactions?typology=INNOCENT_SPLIT&limit=5")
+    assert tx_filtered.status_code == 200
+    assert tx_filtered.json()["count"] >= 1
+    assert all(t["typology"] == "INNOCENT_SPLIT" for t in tx_filtered.json()["transactions"])
+
+    audit = client.get("/api/audit")
+    assert audit.status_code == 200
+    assert audit.json()["count"] >= 2
+
 
 def test_copilot_endpoints_and_error_validation(client: TestClient) -> None:
     first_tx = client.get("/api/demo/scenarios").json()["scenarios"][0]["tx_id"]

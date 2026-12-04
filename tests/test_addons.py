@@ -111,3 +111,18 @@ def test_rbi_7_7_30_sla_milestones_and_sha256_receipt(addons: VyuhamAddonsManage
     digest = hmac_hash("IP", "192.168.10.42")
     assert digest.startswith("IP-HMAC-")
     assert "192.168.10.42" not in digest
+
+    # Unknown PIN code resolves cleanly with deterministic fallback jurisdiction
+    unknown_jur = addons.resolve_police_station("999999")
+    assert unknown_jur["pin_code"] == "999999"
+    assert "999999" in unknown_jur["police_station"]
+
+    # Manual officer approve_release unlocks full balance and generates clearance receipt
+    case2 = addons.create_hold(account_id="ACC-1126", disputed_amount=12000.0, tx_id="TXN-REL-02")
+    cid2 = case2["case_id"]
+    addons.advance_hold_timeline(days=1, case_id=cid2, officer_action="approve_release")
+    assert addons.cases[cid2]["status"] == "CLEARED"
+    assert addons.cases[cid2]["held_amount"] == 0.0
+    clr_rec = addons.get_receipt(cid2, "clearance_receipt")
+    assert clr_rec["doc_type"] == "clearance_receipt"
+    assert clr_rec["payload"]["released_amount_inr"] == 12000.0
