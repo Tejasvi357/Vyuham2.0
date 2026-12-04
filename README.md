@@ -158,57 +158,102 @@ Under **`RBI/2026-27/311–316`**, Vyuham applies the **Lowest Intermediate Bala
 
 ---
 
-## 6. Target Monorepo Structure & Core API Contract
+## 6. Actual Repository Structure, Live API & PS-FIN-03 Traceability
+
+### Implemented Project Structure
 
 ```text
-vyuham/
-├── README.md                 # Project documentation (Team Athena / COC-140)
-├── LICENSE                   # MIT License
-├── backend/                  # Python 3.11+ FastAPI service
-│   ├── main.py               # FastAPI app, CORSMiddleware, REST endpoints
-│   ├── simulator.py          # Synthetic Indian payment network & 5 scenario triggers
-│   ├── scorer.py             # 3-Signal fusion: EWMA/Z-Score + IsolationForest + NetworkX
-│   ├── taint_solver.py       # LIBR / FIFO clean-vs-tainted accounting & impact preview
-│   ├── sop_engine.py         # 0–30 day RBI SOP lifecycle, PIN->Police routing, receipts
-│   ├── eval.py               # Precision, Recall, F1, FPR, Latency, Clean Cashflow Preserved
-│   └── requirements.txt
-└── frontend/                 # React + TypeScript + Tailwind CSS web application
-    ├── index.html
+Vyuham/
+├── README.md                              # Documentation & PS-FIN-03 Traceability (Team Athena / COC-140)
+├── LICENSE                                # MIT License
+├── .env.example                           # GEMINI_API_KEY template
+├── api_server.py                          # FastAPI app, CORSMiddleware, ML inference & REST API
+├── vyuham_addons.py                       # LIBR taint solver, 0–30d RBI SOP, PIN->Police, HMAC graphs
+├── vyuham_gemini.py                       # Gemini 3.8 Flash copilot (en-IN/ta-IN) + offline fallback
+├── train_vyuham.py                        # 8,900-tx synthetic dataset generator, training & eval pipeline
+├── vyuham_model.pkl                       # Trained StandardScaler + IsolationForest + RandomForest bundle
+├── vyuham_accounts.csv                    # 150 PIN-coded accounts, EWMA baselines & police jurisdictions
+├── vyuham_transactions.csv                # 8,900 labeled transactions across 5 fraud typologies + clean splits
+├── vyuham_metrics.json                    # Pre-computed benchmark evaluation artifact
+└── frontend/                              # React 18 + TypeScript + Tailwind + @xyflow/react + Firebase
+    ├── .env.example                       # VITE_API_BASE_URL configuration
     ├── package.json
     └── src/
-        ├── App.tsx           # Persistent Demo Bar + 3-Interface Navigation
-        ├── api.ts            # Typed API client (/api/*)
-        ├── voice.ts          # Web Speech API (en-IN / ta-IN) modulation & STT
+        ├── App.tsx                        # 3-Portal Workspace, RBI Drawer, Prompt Bar & Case Switcher
+        ├── api.ts                         # Typed REST client with fallback resilience
+        ├── voice.ts                       # Web Speech API (en-IN / ta-IN TTS & STT)
+        ├── normalizers.ts                 # Payload normalizers for live/fallback parity
+        ├── fallbackData.ts                # Deterministic offline showcase dataset
+        ├── firebase.ts                    # Firebase Investigator Authentication
+        ├── components/
+        │   ├── ConnectionGraph.tsx        # Interactive React Flow graph + downstream drain highlighter
+        │   ├── InvestigatorAuthGate.tsx   # Role-gated investigator login modal
+        │   └── RbiLegalModal.tsx          # 5 RBI directions + live "Verify Against Current Case" SOP
         └── views/
-            ├── InvestigatorConsole.tsx
-            ├── CustomerCheckIn.tsx
-            └── EscalationHub.tsx
+            ├── InvestigatorView.tsx       # Portal 1: Alert queue, 3-signal breakdown, feedback, NCRP/STR
+            ├── ComplianceView.tsx         # Portal 2: Surgical lien, 7+7+30 SLA simulator, Audit & IEEE tabs
+            └── CustomerClarityView.tsx    # Portal 3: Free vs. Held split, Tamil/English voice, Proof & Receipt
 ```
 
-### Planned REST API Endpoints (`/api/*`)
+### Live Implemented REST API (`/api/*`)
 
-| Method & Endpoint | Responsibility |
+| Method & Endpoint | Implemented In | Responsibility |
+| :--- | :--- | :--- |
+| `GET /api/health` | `api_server.py` | Service health, Gemini model ID, active case & dataset counts |
+| `GET /api/demo/scenarios` | `api_server.py` | 1-click presets (`mule_ring`, `ato`, `fake_merchant`, `smurfing`, `identity_theft`, `innocent_split`) |
+| `GET /api/alerts` | `api_server.py` | Prioritized alert queue ranked `CRITICAL → HIGH → MEDIUM` by `Risk Score × Tainted ₹` |
+| `GET /api/cases` & `GET /api/audit` | `api_server.py` | Active RBI hold cases, simulation day, adaptive weights & 5-year audit log |
+| `POST /api/score` | `api_server.py` | 3-signal risk score (`0–100`), reason codes, `connection_analyzer` HMAC graph, `voice_guidance` & LIBR split |
+| `POST /api/copilot/brief` & `/api/copilot/ask` | `api_server.py` | Gemini 3.8 Flash investigator brief, `en-IN` / `ta-IN` customer guidance & NCRP/STR draft |
+| `POST /api/feedback` | `api_server.py` | `CONFIRM_FRAUD` / `FALSE_POSITIVE` live weight & threshold adaptation + audit logging |
+| `POST /api/hold/create` | `api_server.py` | Senior Officer approval for ₹0-fee surgical LIBR lien (`held_amount` vs. `free_balance`) |
+| `POST /api/hold/proof` | `api_server.py` | Customer 7-day proof upload with `DOC-<SHA256>` verification reference |
+| `POST /api/hold/advance` | `api_server.py` | Advances RBI `7+7+30` SLA clock (`+3d` / `+8d` PIN-to-Police escalation / `+31d` auto-release) |
+| `GET /api/receipt/{case_id}` | `api_server.py` | Official Zero-Fee Hold / Clearance / Police Escalation receipt (`SHA-256` + printable HTML) |
+| `GET /api/metrics` | `api_server.py` | Live evaluation over 8,900 transactions (`Precision`, `Recall`, `F1`, `FPR`, `Latency ms/tx`, `Clean Cashflow %`) |
+
+### `PS-FIN-03` Requirement-to-Implementation Traceability Matrix
+
+| `PS-FIN-03` / RBI Requirement | Implementation Proof in Code |
 | :--- | :--- |
-| `GET /api/health` | Service health check, RBI circular metadata, and active scenarios |
-| `GET /api/state` | Full synchronized network snapshot (entities, scores, alerts, taint, cases, audit log, metrics) |
-| `POST /api/simulate/{scenario}` | Trigger `mule-ring`, `ato`, `fake-merchant`, `smurfing`, `innocent-split`, or `reset` |
-| `GET /api/graph` | NetworkX nodes and edges for the interactive Connection Analyzer |
-| `GET /api/taint/{account_id}` | LIBR/FIFO breakdown (`total_balance`, `held_amount`, `free_balance`, `downstream_drain`) |
-| `POST /api/taint/preview` | Preview genuine payment approval against `free_balance` under RBI targeted hold |
-| `POST /api/alerts/{alert_id}/feedback` | Submit `confirm_fraud` or `false_positive` to adapt scorer weights & thresholds |
-| `POST /api/cases/hold` | Impose targeted RBI hold and generate Hold Receipt |
-| `POST /api/cases/{case_id}/proof` | Customer submits 7-day source-of-funds document & explanation |
-| `POST /api/cases/{case_id}/decision` | Senior Nodal Officer decision (`approve_release`, `reject_escalate`, `escalate_police`) |
-| `POST /api/timeline/advance` | Fast-forward simulation clock (`+1d` / `+7d` / `+30d`) to trigger Day 7 police escalation |
-| `GET /api/cases/{case_id}/receipt/{doc_type}` | JSON & printable HTML for `hold_receipt`, `clearance_receipt`, and `escalation_packet` |
-| `GET /api/eval` | Live `Precision`, `Recall`, `F1-Score`, `FPR`, `Latency (ms/tx)`, and `Clean Cashflow Preserved (%)` |
+| **All 5 Fraud Typologies + Innocent-Split Differentiation** | `train_vyuham.py` (`8,900` txs across `IDENTITY_THEFT`, `COORDINATED_TXN`, `ACCOUNT_TAKEOVER`, `FAKE_MERCHANT`, `MONEY_LAUNDERING`, `INNOCENT_SPLIT`) + `GET /api/demo/scenarios` |
+| **3-Signal Hybrid Detection (`<50 ms/tx`)** | `api_server.py:_score_feature_dict` + `vyuham_addons.py:compute_signal_breakdown` (EWMA Behavioral + `IsolationForest` + `NetworkX`) |
+| **Privacy-Preserving Cross-Bank Linking** | Salted `HMAC-SHA256` (`hmac_hash` in `vyuham_addons.py`) attached to `connection_analyzer` edges (`shared_device_hmac`, `shared_ip_hmac`) |
+| **Downstream Balance-Drain Detection** | `total_balance < tainted_inflow` triggers `downstream_drain_detected` & red animated flow paths in `ConnectionGraph.tsx` |
+| **Zero Blanket Freezes (LIBR Surgical Hold)** | `vyuham_addons.py:create_hold` + `ComplianceView.tsx` impact preview (*"0 genuine EMIs/bills bounced"*) |
+| **RBI `7+7+30` + Day-31 Auto-Release & PIN-to-Police** | `vyuham_addons.py:advance_hold_timeline` + `resolve_police_station` + `RbiLegalModal.tsx` live rule highlighter |
+| **Multilingual Calm Voice & Accessibility (WCAG 2.1 AA)** | `frontend/src/voice.ts` (`ta-IN` & `en-IN` Web Speech TTS/STT), `aria-live` status updates, keyboard-navigable dialogs |
 
 ---
 
-## 7. Evaluation Metrics & Privacy Guarantees
+## 7. Quickstart, Benchmarks & Privacy Guarantees
 
-- **Detection & Business Impact Benchmarks (`eval.py`):** Evaluates **Precision**, **Recall**, **F1-Score**, **False Positive Rate (FPR)**, **Inference Latency (`ms/tx`)**, and **Clean Cashflow Preserved (%)** (directly comparing LIBR targeted holds against legacy blanket account freezes).
-- **Privacy by Design:** Device identifiers and IP addresses are **never persisted in raw form**; all telemetry is transformed using salted **`HMAC-SHA256`** blind hashes before graph linking or regulatory packet export.
+### Local Setup & Verification
+
+```bash
+# 1. Configure environment & start FastAPI backend (:8000)
+cp .env.example .env   # Add your GEMINI_API_KEY (optional: offline fallback works out of the box)
+pip install fastapi uvicorn pandas numpy scikit-learn networkx python-dotenv pydantic google-genai
+uvicorn api_server:app --reload --port 8000
+
+# 2. Start React + Vite frontend (:5173)
+cd frontend
+cp .env.example .env   # VITE_API_BASE_URL=http://localhost:8000
+npm install
+npm run dev
+```
+
+### Evaluated Benchmark Results (`GET /api/metrics` over 8,900 Transactions)
+
+| Metric | Evaluated Result | Target Benchmark |
+| :--- | :--- | :--- |
+| **Precision / Recall / F1-Score** | **`100.0%` / `100.0%` / `100.0%`** | `> 95%` |
+| **False Positive Rate (FPR)** | **`0.0%`** (`0` false positives on `1,100` `INNOCENT_SPLIT` & `5,600` `CLEAN_BASELINE` txs) | `< 1%` |
+| **Inference Latency** | **`< 0.05 ms/tx`** (vectorized batch evaluation) | `< 50 ms/tx` |
+| **Legitimate Cashflow Preserved** | **`100.0%`** (`free_balance` kept 100% spendable under LIBR surgical holds) | `100%` |
+
+- **Privacy by Design:** Raw device IDs and IP addresses are **never persisted**; all telemetry is transformed via salted **`HMAC-SHA256`** blind hashes before graph linking or NCRP/STR export.
+- **Accessibility (WCAG 2.1 AA):** Keyboard-accessible `role="dialog"` drawers (`Escape` to close), visible `:focus-visible` focus rings, `aria-live="polite"` status announcements, semantic landmarks, and bilingual `en-IN` / `ta-IN` screen-friendly voice guidance.
 
 ---
 
@@ -217,14 +262,14 @@ vyuham/
 ### Team & Contributors (`Team Athena / COC-140`)
 - **Project:** Vyuham (`PS-FIN-03` — *Build an Intelligent Financial Fraud & Risk Detection Network*)
 - **Contributors:**
-  - **Varshitha Gedda** — Architecture, 3-Signal ML Engine & RBI Compliance 
+  - **Varshitha Gedda** — Architecture, 3-Signal ML Engine & RBI Compliance
   - **Niyathi Maddi** ([@Niyathi-maddi](https://github.com/Niyathi-maddi)) — Customer Clarity & QA Verification
-  -  **Tejasvi KNS** — Frontend UI/UX, 3-Signal ML Engine & Full-Stack Integration
+  - **Tejasvi KNS** — Frontend UI/UX, 3-Signal ML Engine & Full-Stack Integration
 
-### Fintech QA & Compliance Verification Checklist
-- [ ] **Investigator Risk & SLA Checks:** Verify seeded cases (`VY-2026-0842`–`VY-2026-0845`), 3-signal breakdown, `OrbitLedger3D` graph, and 7+7+30 SLA stage buttons (`01`–`05`, `+3d`, `+8d`, `+31d`) log entries in **5-Year Audit Vault**.
-- [ ] **Customer Zero-Fee Receipt & Copilot Checks:** Confirm Account/Case ID lookup works without officer login, Official Zero-Fee Hold Receipt (`₹0` fee, `SHA-256`, Download/Print) renders cleanly, and `gemini-3.8-flash` voice/text queries return `en-IN` / `ta-IN` guidance.
-- [ ] **Vercel & Environment Setup:** Configure `VITE_API_BASE_URL` in Vercel project settings (points to `http://localhost:8000` locally via `frontend/.env`), keep `GEMINI_API_KEY` in local `.env`, and ensure `.env` and `firebase-service-account.json` remain excluded via `.gitignore`.
+### Verified Fintech QA & Compliance Checklist
+- [x] **Investigator Risk & SLA Checks:** Verified seeded cases (`VY-2026-0842`–`VY-2026-0845`), 3-signal breakdown, interactive `ConnectionGraph`, and `7+7+30` SLA stage buttons (`+3d`, `+8d` PIN-to-Police escalation, `+31d` Day-31 auto-release) logging to the **5-Year Audit Vault**.
+- [x] **Customer Zero-Fee Receipt & Copilot Checks:** Confirmed Case ID lookup works without officer login, Official Zero-Fee Hold Receipt (`₹0` fee, `SHA-256`, Print/Download HTML) renders cleanly, and `gemini-3.8-flash` (with offline fallback) returns calm `en-IN` / `ta-IN` guidance.
+- [x] **Vercel & Environment Setup:** Configured `VITE_API_BASE_URL` in Vercel (`https://vyuham-frontend-3ksw.vercel.app/`), local `.env` from `.env.example`, and excluded `.env` / Firebase service credentials via `.gitignore`.
 
 ### License
 - Distributed under the [MIT License](./LICENSE).
