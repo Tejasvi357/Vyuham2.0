@@ -9,6 +9,7 @@ import {
   ShieldCheck,
   Siren,
 } from 'lucide-react';
+import { TiltGlassCard } from '../components/TiltGlassCard';
 import type { AuditEntry, HoldCase, MetricsResponse, ScoreResponse } from '../types';
 
 interface ComplianceViewProps {
@@ -105,7 +106,10 @@ export const ComplianceView: React.FC<ComplianceViewProps> = ({
         </div>
 
         <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-3">
-          <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4">
+          <TiltGlassCard
+            className="rounded-xl border border-amber-200 bg-amber-50/80 p-4"
+            sheenColor="rgba(217, 119, 6, 0.18)"
+          >
             <div className="text-[11px] font-medium uppercase tracking-wide text-amber-800">
               Targeted Held Amount (LIBR)
             </div>
@@ -115,9 +119,12 @@ export const ComplianceView: React.FC<ComplianceViewProps> = ({
             <div className="mt-1 text-[11px] text-amber-900">
               Ring-fenced at ₹0 fee · No blanket freeze
             </div>
-          </div>
+          </TiltGlassCard>
 
-          <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4">
+          <TiltGlassCard
+            className="rounded-xl border border-emerald-200 bg-emerald-50/80 p-4"
+            sheenColor="rgba(16, 185, 129, 0.18)"
+          >
             <div className="text-[11px] font-medium uppercase tracking-wide text-emerald-800">
               Free-to-Spend Balance
             </div>
@@ -127,16 +134,16 @@ export const ComplianceView: React.FC<ComplianceViewProps> = ({
             <div className="mt-1 text-[11px] text-emerald-900">
               100% available for rent, groceries &amp; EMIs
             </div>
-          </div>
+          </TiltGlassCard>
 
-          <div className="rounded-xl border border-[#E7E3DA] bg-[#FAF9F6] p-4">
+          <TiltGlassCard className="rounded-xl border border-[#E7E3DA] bg-[#FAF9F6]/90 p-4">
             <div className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-slate-600">
               <MapPin className="h-3.5 w-3.5 text-[#1D3754]" />
               PIN {previewPin} Police Jurisdiction
             </div>
             <div className="mt-1 text-sm font-semibold text-[#1A2433]">{previewStation}</div>
             <div className="mt-0.5 text-[11px] text-slate-500">{previewCyber}</div>
-          </div>
+          </TiltGlassCard>
         </div>
       </div>
 

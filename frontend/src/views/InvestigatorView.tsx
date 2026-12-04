@@ -15,6 +15,8 @@ import {
   XCircle,
 } from 'lucide-react';
 import { ConnectionGraph } from '../components/ConnectionGraph';
+import { OrbitLedger3D } from '../components/OrbitLedger3D';
+import { TiltGlassCard } from '../components/TiltGlassCard';
 import { speakGuidance, stopSpeaking } from '../voice';
 import type {
   AlertItem,
@@ -160,7 +162,7 @@ export const InvestigatorView: React.FC<InvestigatorViewProps> = ({
     <div className="space-y-5">
       {/* Monitored Accounts & Network Telemetry Strip */}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <div className="rounded-2xl border border-[#E7E3DA] bg-white p-4">
+        <TiltGlassCard className="rounded-2xl border border-[#E7E3DA] bg-white/90 p-4">
           <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
             <Users className="h-3.5 w-3.5 text-[#1D3754]" />
             Monitored Accounts / Users
@@ -171,8 +173,8 @@ export const InvestigatorView: React.FC<InvestigatorViewProps> = ({
           <div className="text-[11px] text-slate-500">
             Active across {totalTransactionsCount.toLocaleString('en-IN')} txns
           </div>
-        </div>
-        <div className="rounded-2xl border border-[#E7E3DA] bg-white p-4">
+        </TiltGlassCard>
+        <TiltGlassCard className="rounded-2xl border border-[#E7E3DA] bg-white/90 p-4">
           <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
             Prioritized Alerts
           </div>
@@ -182,8 +184,11 @@ export const InvestigatorView: React.FC<InvestigatorViewProps> = ({
           <div className="text-[11px] text-slate-500">
             Sorted CRITICAL → LOW
           </div>
-        </div>
-        <div className="rounded-2xl border border-[#E7E3DA] bg-white p-4">
+        </TiltGlassCard>
+        <TiltGlassCard
+          className="rounded-2xl border border-[#E7E3DA] bg-white/90 p-4"
+          sheenColor={isFlagged ? 'rgba(225, 29, 72, 0.16)' : 'rgba(16, 185, 129, 0.18)'}
+        >
           <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
             Active Risk Score
           </div>
@@ -193,8 +198,11 @@ export const InvestigatorView: React.FC<InvestigatorViewProps> = ({
           <div className="text-[11px] text-slate-500">
             {scoreResult?.tx_id || 'TXN-19001'} · {scoreResult?.account_id || 'ACC-1126'}
           </div>
-        </div>
-        <div className="rounded-2xl border border-[#E7E3DA] bg-white p-4">
+        </TiltGlassCard>
+        <TiltGlassCard
+          className="rounded-2xl border border-[#E7E3DA] bg-white/90 p-4"
+          sheenColor="rgba(16, 185, 129, 0.18)"
+        >
           <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
             Clean Cashflow Free
           </div>
@@ -204,7 +212,7 @@ export const InvestigatorView: React.FC<InvestigatorViewProps> = ({
           <div className="text-[11px] text-emerald-700">
             {freePct}% protected (₹0 hold fee)
           </div>
-        </div>
+        </TiltGlassCard>
       </div>
 
       {/* 1-Click Scenario Bar */}
@@ -371,30 +379,35 @@ export const InvestigatorView: React.FC<InvestigatorViewProps> = ({
 
                 {/* 3-Signal Points Breakdown & Composite Risk Gauge */}
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
-                  <div className="rounded-xl border border-[#EFECE4] bg-[#FAF9F6] p-3.5 flex items-center gap-3">
-                    <svg viewBox="0 0 36 36" className="h-14 w-14 shrink-0 -rotate-90">
-                      <circle cx="18" cy="18" r="15.5" fill="none" stroke="#E7E3DA" strokeWidth="3.5" />
-                      <circle
-                        cx="18"
-                        cy="18"
-                        r="15.5"
-                        fill="none"
-                        stroke={isFlagged ? '#be123c' : '#047857'}
-                        strokeWidth="3.5"
-                        strokeDasharray={`${Math.min(100, scoreResult.risk_score)} 100`}
-                        strokeLinecap="round"
-                      />
-                    </svg>
-                    <div>
-                      <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-                        Risk Gauge
+                  <TiltGlassCard
+                    className="rounded-xl border border-[#EFECE4] bg-[#FAF9F6]/90 p-3.5"
+                    sheenColor={isFlagged ? 'rgba(225, 29, 72, 0.16)' : 'rgba(16, 185, 129, 0.18)'}
+                  >
+                    <div className="flex items-center gap-3">
+                      <svg viewBox="0 0 36 36" className="h-14 w-14 shrink-0 -rotate-90">
+                        <circle cx="18" cy="18" r="15.5" fill="none" stroke="#E7E3DA" strokeWidth="3.5" />
+                        <circle
+                          cx="18"
+                          cy="18"
+                          r="15.5"
+                          fill="none"
+                          stroke={isFlagged ? '#be123c' : '#047857'}
+                          strokeWidth="3.5"
+                          strokeDasharray={`${Math.min(100, scoreResult.risk_score)} 100`}
+                          strokeLinecap="round"
+                        />
+                      </svg>
+                      <div>
+                        <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                          Risk Gauge
+                        </div>
+                        <div className={`font-serif text-xl font-semibold ${isFlagged ? 'text-rose-700' : 'text-emerald-700'}`}>
+                          {scoreResult.risk_score.toFixed(1)}
+                        </div>
+                        <div className="text-[10px] text-slate-500">out of 100</div>
                       </div>
-                      <div className={`font-serif text-xl font-semibold ${isFlagged ? 'text-rose-700' : 'text-emerald-700'}`}>
-                        {scoreResult.risk_score.toFixed(1)}
-                      </div>
-                      <div className="text-[10px] text-slate-500">out of 100</div>
                     </div>
-                  </div>
+                  </TiltGlassCard>
                   {[
                     { sig: beh, color: 'bg-[#1D3754]' },
                     { sig: anom, color: 'bg-[#C9A45C]' },
@@ -402,9 +415,9 @@ export const InvestigatorView: React.FC<InvestigatorViewProps> = ({
                   ].map(
                     ({ sig, color }, idx) =>
                       sig && (
-                        <div
+                        <TiltGlassCard
                           key={idx}
-                          className="rounded-xl border border-[#EFECE4] bg-[#FAF9F6] p-3.5"
+                          className="rounded-xl border border-[#EFECE4] bg-[#FAF9F6]/90 p-3.5"
                         >
                           <div className="flex items-center justify-between text-[11px] font-medium text-slate-600">
                             <span>{sig.label}</span>
@@ -422,10 +435,19 @@ export const InvestigatorView: React.FC<InvestigatorViewProps> = ({
                             <span>Signal intensity: {sig.raw_score.toFixed(0)}%</span>
                             <span>Weight: {(sig.weight * 100).toFixed(0)}%</span>
                           </div>
-                        </div>
+                        </TiltGlassCard>
                       )
                   )}
                 </div>
+
+                {/* Interactive 3D OrbitLedger Projection */}
+                <OrbitLedger3D
+                  highRisk={isFlagged || scoreResult.risk_score >= 50}
+                  riskScore={scoreResult.risk_score}
+                  accountId={scoreResult.account_id}
+                  txId={scoreResult.tx_id}
+                  graph={scoreResult.connection_analyzer}
+                />
 
                 {/* Analyzer Visual Charts: Clean vs Surgical Hold + Mule / Tx Flow */}
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">

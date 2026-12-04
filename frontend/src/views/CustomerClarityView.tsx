@@ -15,6 +15,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import { TiltGlassCard } from '../components/TiltGlassCard';
 import { buildFallbackReceipt } from '../fallbackData';
 import { speakGuidance, startSpeechRecognition, stopSpeaking } from '../voice';
 import type { CopilotBriefResponse, HoldCase, ReceiptResponse, ScoreResponse } from '../types';
@@ -265,7 +266,10 @@ export const CustomerClarityView: React.FC<CustomerClarityViewProps> = ({
         </div>
 
         <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div className="rounded-xl border border-emerald-200 bg-emerald-50/75 p-4">
+          <TiltGlassCard
+            className="rounded-xl border border-emerald-200 bg-emerald-50/80 p-4"
+            sheenColor="rgba(16, 185, 129, 0.18)"
+          >
             <div className="text-xs font-medium text-emerald-800">
               Free-to-Spend Salary &amp; Clean Balance
             </div>
@@ -275,9 +279,12 @@ export const CustomerClarityView: React.FC<CustomerClarityViewProps> = ({
             <div className="mt-1 text-xs text-emerald-800">
               100% spendable immediately via UPI, NEFT, Debit Card &amp; Auto-EMI
             </div>
-          </div>
+          </TiltGlassCard>
 
-          <div className="rounded-xl border border-amber-200 bg-amber-50/75 p-4">
+          <TiltGlassCard
+            className="rounded-xl border border-amber-200 bg-amber-50/80 p-4"
+            sheenColor="rgba(217, 119, 6, 0.18)"
+          >
             <div className="text-xs font-medium text-amber-900">
               Temporary Targeted Hold (₹0 Hold Fee)
             </div>
@@ -289,7 +296,7 @@ export const CustomerClarityView: React.FC<CustomerClarityViewProps> = ({
                 ? 'Cleared & released to your available balance'
                 : `7-day proof window · Statutory cap: 30 days`}
             </div>
-          </div>
+          </TiltGlassCard>
         </div>
       </div>
 
@@ -554,7 +561,10 @@ export const CustomerClarityView: React.FC<CustomerClarityViewProps> = ({
 
           {/* Official Zero-Fee Hold Receipt Card (Always Visible) */}
           {displayedReceipt && (
-            <div className="rounded-2xl border border-[#D4DCE8] bg-[#F7F9FC] p-4 space-y-2.5">
+            <TiltGlassCard
+              className="rounded-2xl border border-[#D4DCE8] bg-[#F7F9FC]/90 p-4 space-y-2.5"
+              maxTilt={4}
+            >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-xs font-semibold text-[#1D3754]">
                   <FileCheck2 className="h-4 w-4" />
@@ -604,7 +614,7 @@ export const CustomerClarityView: React.FC<CustomerClarityViewProps> = ({
                   SHA-256: {displayedReceipt.sha256_hash}
                 </div>
               </div>
-            </div>
+            </TiltGlassCard>
           )}
         </div>
       </div>
