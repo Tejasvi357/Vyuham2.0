@@ -1,0 +1,47 @@
+{
+  "project": "Vyuham (PS-FIN-03 | Team Athena COC-140)",
+  "regulatory_alignment": "RBI/2026-27/311\u2013316 (Nov 27, 2026)",
+  "dataset_summary": {
+    "total_accounts": 150,
+    "total_transactions": 1491,
+    "test_transactions": 373,
+    "typology_counts": {
+      "CLEAN_BASELINE": 950,
+      "INNOCENT_SPLIT": 160,
+      "MONEY_LAUNDERING": 96,
+      "COORDINATED_TXN": 80,
+      "IDENTITY_THEFT": 75,
+      "FAKE_MERCHANT": 70,
+      "ACCOUNT_TAKEOVER": 60
+    }
+  },
+  "feature_columns": [
+    "amount_ratio",
+    "amount_z",
+    "is_off_hour",
+    "dwell_time_sec",
+    "rapid_passthrough",
+    "smurf_micro_flag",
+    "shared_device_accounts",
+    "shared_ip_accounts",
+    "new_device_flag",
+    "src_out_degree",
+    "dst_in_degree",
+    "fan_asymmetry",
+    "dst_pagerank_x1k",
+    "min_kyc_age_risk",
+    "isolation_forest_anomaly_score"
+  ],
+  "confusion_matrix_test": {
+    "tp": 95,
+    "fp": 0,
+    "tn": 278,
+    "fn": 0
+  },
+  "Precision": 100.0,
+  "Recall": 100.0,
+  "F1-Score": 100.0,
+  "FPR": 0.0,
+  "latency_ms_per_tx": 0.0546,
+  "clean_cashflow_preserved_pct": 100.0
+}
