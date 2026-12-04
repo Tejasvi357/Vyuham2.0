@@ -117,8 +117,8 @@ def generate_copilot_brief(context: Dict[str, Any]) -> Dict[str, Any]:
     guidance using Gemini 3.8 Flash with ThinkingConfig(thinking_level='LOW'), falling back
     gracefully when offline or unauthenticated.
     """
-    api_key = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
-    if not api_key:
+    api_key = (os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or "").strip()
+    if not api_key or api_key.startswith("your_") or "placeholder" in api_key.lower():
         return _offline_fallback_brief(context, reason="GEMINI_API_KEY not configured in environment/.env")
 
     prompt = (
@@ -158,3 +158,64 @@ def generate_copilot_brief(context: Dict[str, Any]) -> Dict[str, Any]:
         }
     except Exception as exc:
         return _offline_fallback_brief(context, reason=f"Gemini API fallback ({type(exc).__name__}: {exc})")
+
+
+def answer_case_question(question: str, context: Dict[str, Any], lang: str = "en-IN") -> Dict[str, Any]:
+    """Answer an investigator or customer question about the active case or RBI 7+7+30 rules."""
+    api_key = (os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or "").strip()
+    if api_key and not api_key.startswith("your_") and "placeholder" not in api_key.lower():
+        try:
+            client = genai.Client(api_key=api_key)
+            prompt = (
+                "You are Vyuham Assistant aligned with RBI/2026-27/311-316 (Nov 27, 2026).\n"
+                f"Respond calmly and concisely in {'Tamil (ta-IN)' if lang.startswith('ta') else 'English (en-IN)'} "
+                "using the case context below.\n"
+                f"Question: {question}\n"
+                f"Context: {json.dumps(context, ensure_ascii=False)}"
+            )
+            resp = client.models.generate_content(model=GEMINI_MODEL_ID, contents=prompt)
+            return {
+                "answer": resp.text.strip(),
+                "source": GEMINI_MODEL_ID,
+                "lang": lang,
+            }
+        except Exception:
+            pass
+
+    q_low = (question or "").lower()
+    case_id = context.get("case_id", context.get("tx_id", "active case"))
+    held = float(context.get("held_amount", 0.0))
+    free = float(context.get("free_balance", 0.0))
+    station = context.get("police_station", "Velachery J-7 Police Station")
+    days_el = int(context.get("days_elapsed", 0))
+
+    if lang.startswith("ta"):
+        answer = (
+            f"{case_id} தொடர்பாக: உங்கள் சர்ச்சைக்குரிய ₹{held:,.2f} மட்டுமே தற்காலிக கட்டணமில்லா நிறுத்தத்தில் உள்ளது. "
+            f"உங்கள் சுத்தமான சம்பள இருப்பு ₹{free:,.2f} எப்போதும் போல வாடகை, மளிகை மற்றும் EMI-க்கு பயன்படுத்தலாம். "
+            f"RBI/2026-27/311–316 விதிப்படி 7 நாட்களுக்குள் ஆதாரம் சமர்ப்பிக்கவும்; 30 நாட்களுக்குப் பிறகு 31-வது நாளில் தானியங்கி விடுவிப்பு விதி பொருந்தும்."
+        )
+    elif any(k in q_low for k in ["salary", "rent", "emi", "spend", "free", "balance", "freeze"]):
+        answer = (
+            f"Under RBI/2026-27/311–316 Surgical Lien (LIBR), there is NO blanket freeze on {case_id}. "
+            f"Only ₹{held:,.2f} is temporarily held at ₹0 fee, while your clean balance of ₹{free:,.2f} "
+            "remains 100% free-to-spend for salary, rent, groceries, and EMIs (0 genuine EMIs bounced)."
+        )
+    elif any(k in q_low for k in ["police", "ncrp", "escalat", "station", "30", "7", "timeline", "day"]):
+        answer = (
+            f"Case {case_id} is currently at Day {days_el} of the RBI 7+7+30 SLA clock: "
+            f"Days 0–7 Customer explanation window → Days 8–14 Bank review → up to Day 30 Police/NCRP referral "
+            f"({station}) → Day-31 automatic lien release if no judicial seizure order is active."
+        )
+    else:
+        answer = (
+            f"For {case_id}, ₹{held:,.2f} is under a zero-fee targeted RBI lien (free-to-spend balance: ₹{free:,.2f}). "
+            f"Submitting source-of-funds proof within 7 days routes the case to bank compliance review; "
+            f"non-response escalates to {station} under RBI/2026-27/311–316."
+        )
+
+    return {
+        "answer": answer,
+        "source": "offline_fallback",
+        "lang": lang,
+    }
