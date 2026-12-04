@@ -10,6 +10,24 @@
 
 ---
 
+## Live Demo & Presentation
+
+- **Live Web App:** [https://vyuham-frontend-3ksw.vercel.app/](https://vyuham-frontend-3ksw.vercel.app/)
+- **Pitch Deck (Team ATHENA | COC-140 | PS-FIN-03):** [View Pitch Deck (PDF)](docs/VYUHAM_Team_ATHENA.pdf)
+
+### Scan to Open Live App
+
+<img src="docs/vyuham-live-qr.png" alt="Vyuham Live App QR" width="220" />
+
+### Solution Summary
+
+- **3-Layer Hybrid Scoring Engine (`<50 ms/tx`):** Combines **Behavioural EWMA / Z-Score**, **IsolationForest Anomaly Detection**, and **NetworkX + salted `HMAC-SHA256` Graph Forensics**.
+- **LIBR Surgical Hold (Zero Blanket Freezes):** Protects legitimate funds using Lowest Intermediate Balance Rule taint accounting (e.g., **`₹18,000` held** vs. **`₹1,27,000` spendable** for rent, groceries, and EMIs).
+- **RBI `7+7+30` & Day-31 Auto-Release SOP (`RBI/2026-27/311-316`):** Enforces Day-0 zero-fee hold notification, 7-day customer clarity & proof window, 7-day bank verification, 30-day NCRP/FIU-IND STR & jurisdictional police routing, and Day-31 auto-release safeguards.
+- **Three Unified Portals:** **Fraud Investigator** (prioritized queue, risk breakdown, connection graph), **Compliance Console** (SLA clock simulator, police escalation, 5-year audit vault), and **Customer Clarity** (clean vs. held breakdown, voice-guided copilot, zero-fee receipt).
+
+---
+
 ## 1. Executive Overview
 
 **Vyuham** is an intelligent, graph-first financial fraud and risk detection network developed by **Team Athena (`COC-140`)** for **Problem Statement `PS-FIN-03` (FinTech & Business Innovation — Build an Intelligent Financial Fraud & Risk Detection Network)**.
