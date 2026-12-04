@@ -37,6 +37,7 @@ import { speakGuidance } from './voice';
 import { auth, onAuthStateChanged, signOut, type User } from './firebase';
 import { InvestigatorAuthGate } from './components/InvestigatorAuthGate';
 import { RbiLegalModal } from './components/RbiLegalModal';
+import { Tabs, TabsList, TabsTrigger } from './components/ui/tabs';
 import { ComplianceView } from './views/ComplianceView';
 import { CustomerClarityView } from './views/CustomerClarityView';
 import { InvestigatorView } from './views/InvestigatorView';
@@ -916,26 +917,14 @@ export function App() {
               </select>
             </div>
 
-            {/* 3-View Pill Switcher */}
-            <div className="inline-flex rounded-xl border border-[#E7E3DA] bg-[#FAF9F6] p-1 text-xs">
-              {[
-                { id: 'investigator' as PortalTab, label: '1. Investigator' },
-                { id: 'compliance' as PortalTab, label: '2. Bank Compliance' },
-                { id: 'customer' as PortalTab, label: '3. Customer Clarity' },
-              ].map((t) => (
-                <button
-                  key={t.id}
-                  onClick={() => setPortal(t.id)}
-                  className={`rounded-lg px-3 py-1 font-medium transition ${
-                    portal === t.id
-                      ? 'bg-[#1D3754] text-white shadow-sm'
-                      : 'text-slate-600 hover:text-[#1A2433]'
-                  }`}
-                >
-                  {t.label}
-                </button>
-              ))}
-            </div>
+            {/* 3-View shadcn/ui Tabs Switcher */}
+            <Tabs value={portal} onValueChange={(v) => setPortal(v as PortalTab)}>
+              <TabsList>
+                <TabsTrigger value="investigator">1. Investigator</TabsTrigger>
+                <TabsTrigger value="compliance">2. Bank Compliance</TabsTrigger>
+                <TabsTrigger value="customer">3. Customer Clarity</TabsTrigger>
+              </TabsList>
+            </Tabs>
           </div>
 
           {activeCase && (

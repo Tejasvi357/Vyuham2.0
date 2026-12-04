@@ -1,15 +1,30 @@
 import React, { useState } from 'react';
 import {
+  Activity,
   BarChart3,
   CheckCircle2,
   Clock,
+  Cpu,
   FastForward,
+  Gauge,
   History,
   MapPin,
   ShieldCheck,
   Siren,
+  Target,
 } from 'lucide-react';
+import { BeforeAfterCompare } from '../components/BeforeAfterCompare';
 import { TiltGlassCard } from '../components/TiltGlassCard';
+import { BentoCard, BentoGrid, NumberTicker } from '../components/magicui/bento-grid';
+import { Badge } from '../components/ui/badge';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '../components/ui/table';
 import type { AuditEntry, HoldCase, MetricsResponse, ScoreResponse } from '../types';
 
 interface ComplianceViewProps {
@@ -148,6 +163,12 @@ export const ComplianceView: React.FC<ComplianceViewProps> = ({
           </TiltGlassCard>
         </div>
       </div>
+
+      {/* 1b. Interactive Before / After Full Freeze vs MicroLien Compare Slider */}
+      <BeforeAfterCompare
+        heldAmount={previewHeld}
+        freeBalance={previewFree}
+      />
 
       {/* 2. RBI Nov 27, 2026 7+7+30 SLA Clock Simulator */}
       <div className="rounded-2xl border border-[#E7E3DA] bg-white p-5 space-y-4">
@@ -316,69 +337,110 @@ export const ComplianceView: React.FC<ComplianceViewProps> = ({
         </div>
 
         {bottomTab === 'audit' ? (
-          <div className="vyuham-scroll max-h-[300px] overflow-x-auto overflow-y-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-[#EFECE4] bg-[#FAF9F6] text-[11px] uppercase text-slate-500">
-                <tr>
-                  <th className="px-4 py-2.5">Audit ID</th>
-                  <th className="px-4 py-2.5">Day / Time</th>
-                  <th className="px-4 py-2.5">Actor</th>
-                  <th className="px-4 py-2.5">Action</th>
-                  <th className="px-4 py-2.5">Case</th>
-                  <th className="px-4 py-2.5">Details</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#F2EFE9]">
+          <div className="max-h-[300px]">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Audit ID</TableHead>
+                  <TableHead>Day / Time</TableHead>
+                  <TableHead>Actor</TableHead>
+                  <TableHead>Action</TableHead>
+                  <TableHead>Case</TableHead>
+                  <TableHead>Details</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {auditLog.map((entry) => (
-                  <tr key={entry.audit_id} className="hover:bg-[#FAF9F6]">
-                    <td className="px-4 py-2.5 font-mono text-[11px] text-slate-600">
+                  <TableRow key={entry.audit_id}>
+                    <TableCell className="font-mono text-[11px] text-slate-600">
                       {entry.audit_id}
-                    </td>
-                    <td className="px-4 py-2.5 text-[11px] text-slate-500 whitespace-nowrap">
+                    </TableCell>
+                    <TableCell className="text-[11px] text-slate-500 whitespace-nowrap">
                       Day {entry.day} · {entry.timestamp}
-                    </td>
-                    <td className="px-4 py-2.5 font-medium text-[#1A2433]">{entry.actor}</td>
-                    <td className="px-4 py-2.5">
-                      <span className="rounded bg-[#EEF2F7] px-2 py-0.5 font-mono text-[10px] font-medium text-[#1D3754]">
+                    </TableCell>
+                    <TableCell className="font-medium text-[#1A2433]">{entry.actor}</TableCell>
+                    <TableCell>
+                      <Badge
+                        variant={
+                          entry.severity === 'CRITICAL'
+                            ? 'critical'
+                            : entry.severity === 'WARN'
+                            ? 'high'
+                            : 'default'
+                        }
+                        className="font-mono"
+                      >
                         {entry.action}
-                      </span>
-                    </td>
-                    <td className="px-4 py-2.5 font-mono text-[11px] text-[#1D3754]">
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="font-mono text-[11px] text-[#1D3754]">
                       {entry.case_id}
-                    </td>
-                    <td className="px-4 py-2.5 text-slate-600">{entry.details}</td>
-                  </tr>
+                    </TableCell>
+                    <TableCell className="text-slate-600">{entry.details}</TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           </div>
         ) : (
           <div className="p-5 space-y-4">
             {metrics ? (
               <>
-                <div className="grid grid-cols-2 gap-3 md:grid-cols-6">
-                  {[
-                    { label: 'Precision', val: `${metrics.Precision}%` },
-                    { label: 'Recall', val: `${metrics.Recall}%` },
-                    { label: 'F1-Score', val: `${metrics['F1-Score']}%` },
-                    { label: 'False Positive Rate', val: `${metrics.FPR}%` },
-                    { label: 'Inference Latency', val: `${metrics.latency_ms_per_tx} ms/tx` },
-                    {
-                      label: 'Clean Cashflow Preserved',
-                      val: `${metrics.clean_cashflow_preserved_pct}%`,
-                    },
-                  ].map((kpi) => (
-                    <div
-                      key={kpi.label}
-                      className="rounded-xl border border-[#EFECE4] bg-[#FAF9F6] p-3.5"
-                    >
-                      <div className="text-[11px] text-slate-500">{kpi.label}</div>
-                      <div className="mt-1 font-serif text-xl font-semibold text-[#1D3754]">
-                        {kpi.val}
-                      </div>
-                    </div>
-                  ))}
-                </div>
+                <BentoGrid>
+                  <BentoCard
+                    name="Precision"
+                    badge="DETECT"
+                    icon={<Target className="h-3.5 w-3.5" />}
+                    valueNode={<NumberTicker value={metrics.Precision} decimals={1} suffix="%" />}
+                    description="Zero false-freeze disruption across legitimate salary & dinner splits."
+                  />
+                  <BentoCard
+                    name="Recall"
+                    badge="CAPTURE"
+                    icon={<Activity className="h-3.5 w-3.5" />}
+                    valueNode={<NumberTicker value={metrics.Recall} decimals={1} suffix="%" />}
+                    description="All 5 Indian fraud typologies captured across 3-signal fusion."
+                  />
+                  <BentoCard
+                    name="F1-Score"
+                    badge="BALANCED"
+                    icon={<BarChart3 className="h-3.5 w-3.5" />}
+                    valueNode={<NumberTicker value={metrics['F1-Score']} decimals={1} suffix="%" />}
+                    description="Harmonic detection balance across 8,900 synthetic transactions."
+                  />
+                  <BentoCard
+                    name="False Positive Rate"
+                    badge="FPR"
+                    icon={<ShieldCheck className="h-3.5 w-3.5" />}
+                    valueNode={<NumberTicker value={metrics.FPR} decimals={2} suffix="%" />}
+                    description="Innocent split payments distinguished via home HMAC & dwell time."
+                  />
+                  <BentoCard
+                    name="Inference Latency"
+                    badge="REAL-TIME"
+                    icon={<Cpu className="h-3.5 w-3.5" />}
+                    valueNode={
+                      <NumberTicker value={metrics.latency_ms_per_tx} decimals={4} suffix=" ms/tx" />
+                    }
+                    description="Sub-millisecond per-transaction scoring budget for UPI/IMPS rails."
+                  />
+                  <BentoCard
+                    name="Clean Cashflow Preserved"
+                    badge="RBI LIBR"
+                    icon={<Gauge className="h-3.5 w-3.5" />}
+                    className="border-emerald-200 bg-emerald-50/70"
+                    valueNode={
+                      <span className="text-emerald-800">
+                        <NumberTicker
+                          value={metrics.clean_cashflow_preserved_pct}
+                          decimals={1}
+                          suffix="%"
+                        />
+                      </span>
+                    }
+                    description="Genuine living expenses & EMIs preserved vs. 0% on blanket freeze."
+                  />
+                </BentoGrid>
 
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                   <div className="rounded-xl border border-[#EFECE4] bg-[#FAF9F6] p-4">

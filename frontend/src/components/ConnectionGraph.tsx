@@ -5,6 +5,7 @@ import {
   Edge,
   Handle,
   MarkerType,
+  MiniMap,
   Node,
   NodeProps,
   Position,
@@ -12,6 +13,7 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { AlertTriangle, Cpu, Landmark, ShieldAlert, Store, Wallet } from 'lucide-react';
+import { Badge } from './ui/badge';
 import type { ConnectionAnalyzer, GraphNodeData } from '../types';
 
 interface ConnectionGraphProps {
@@ -156,29 +158,25 @@ export const ConnectionGraph: React.FC<ConnectionGraphProps> = ({ graph }) => {
           <h3 className="font-serif text-base font-semibold text-[#1A2433]">
             Connection Analyzer (NetworkX + Cross-Bank HMAC)
           </h3>
-          <p className="text-[11px] text-slate-500">
-            Blind Device/IP hash:{' '}
-            <span className="rounded bg-[#EEF2F7] px-1.5 py-0.5 font-mono text-[10px] text-[#1D3754]">
-              {graph.shared_device_hmac}
-            </span>
+          <p className="mt-0.5 text-[11px] text-slate-500 flex items-center gap-1.5">
+            <span>Blind Device/IP hash:</span>
+            <Badge variant="hmac">{graph.shared_device_hmac}</Badge>
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 text-[11px]">
-          <span className="rounded-full border border-[#E7E3DA] bg-white px-2.5 py-1 text-slate-600">
-            Total Bal: <strong>₹{graph.total_balance.toLocaleString('en-IN')}</strong>
-          </span>
-          <span className="rounded-full border border-[#E7E3DA] bg-white px-2.5 py-1 text-slate-600">
-            Tainted Inflow: <strong>₹{graph.tainted_inflow.toLocaleString('en-IN')}</strong>
-          </span>
+          <Badge variant="outline" className="bg-white">
+            Total Bal: <strong className="ml-1">₹{graph.total_balance.toLocaleString('en-IN')}</strong>
+          </Badge>
+          <Badge variant="outline" className="bg-white">
+            Tainted Inflow: <strong className="ml-1">₹{graph.tainted_inflow.toLocaleString('en-IN')}</strong>
+          </Badge>
           {graph.downstream_drain_detected ? (
-            <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2.5 py-1 font-semibold text-rose-800 border border-rose-200">
+            <Badge variant="critical">
               <AlertTriangle className="h-3 w-3" />
               Downstream Drain Shortfall: ₹{graph.downstream_drain_amount.toLocaleString('en-IN')}
-            </span>
+            </Badge>
           ) : (
-            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 font-medium text-emerald-800 border border-emerald-200">
-              No Downstream Drain Shortfall
-            </span>
+            <Badge variant="low">No Downstream Drain Shortfall</Badge>
           )}
         </div>
       </div>
@@ -208,6 +206,19 @@ export const ConnectionGraph: React.FC<ConnectionGraphProps> = ({ graph }) => {
         >
           <Background color="#E5E0D5" gap={20} size={1} />
           <Controls showInteractive={false} />
+          <MiniMap
+            pannable
+            zoomable
+            nodeColor={(n) =>
+              (n.data as CustomNodeData)?.downstream_drain
+                ? '#BE123C'
+                : (n.data as CustomNodeData)?.is_flagged
+                ? '#D97706'
+                : '#1D3754'
+            }
+            maskColor="rgba(250, 249, 246, 0.72)"
+            style={{ backgroundColor: '#FAF9F6', border: '1px solid #E7E3DA' }}
+          />
         </ReactFlow>
       </div>
     </div>

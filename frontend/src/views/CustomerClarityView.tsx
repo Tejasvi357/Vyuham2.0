@@ -16,6 +16,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { TiltGlassCard } from '../components/TiltGlassCard';
+import { Progress } from '../components/ui/progress';
 import { buildFallbackReceipt } from '../fallbackData';
 import { speakGuidance, startSpeechRecognition, stopSpeaking } from '../voice';
 import type { CopilotBriefResponse, HoldCase, ReceiptResponse, ScoreResponse } from '../types';
@@ -300,6 +301,24 @@ export const CustomerClarityView: React.FC<CustomerClarityViewProps> = ({
             </div>
           </TiltGlassCard>
         </div>
+
+        {/* shadcn/ui Animated Balance Split Progress Bar */}
+        <div className="mt-4 rounded-xl border border-[#EFECE4] bg-[#FAF9F6] p-3.5 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-semibold text-[#1A2433]">
+              Balance Split Indicator (Free-to-Spend Salary vs. Held Amount)
+            </span>
+            <span className="font-mono text-[11px] text-emerald-800 font-semibold">
+              {Math.round((freeAmt / Math.max(1, freeAmt + heldAmt)) * 100)}% Free ·{' '}
+              {Math.round((heldAmt / Math.max(1, freeAmt + heldAmt)) * 100)}% Held
+            </span>
+          </div>
+          <Progress value={Math.round((freeAmt / Math.max(1, freeAmt + heldAmt)) * 100)} />
+          <div className="flex justify-between text-[11px] text-slate-600">
+            <span>Clean Free: ₹{freeAmt.toLocaleString('en-IN')}</span>
+            <span>Targeted Hold: ₹{heldAmt.toLocaleString('en-IN')}</span>
+          </div>
+        </div>
       </div>
 
       {/* 2. ChatGPT-Style Bilingual Voice & Chat Assistant + 7-Day Proof Uploader */}
@@ -308,9 +327,28 @@ export const CustomerClarityView: React.FC<CustomerClarityViewProps> = ({
         <div className="lg:col-span-7 rounded-2xl border border-[#E7E3DA] bg-white p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EFECE4] pb-3">
             <div>
-              <h4 className="font-serif text-lg font-semibold text-[#1A2433]">
-                Calm Voice &amp; Chat Assistant (English / தமிழ்)
-              </h4>
+              <div className="flex items-center gap-2.5">
+                <h4 className="font-serif text-lg font-semibold text-[#1A2433]">
+                  Calm Voice &amp; Chat Assistant (English / தமிழ்)
+                </h4>
+                {speakingLang && (
+                  <span
+                    aria-label="Audio waveform speaking"
+                    className="inline-flex h-5 items-center gap-0.5 rounded-full border border-[#D4DCE8] bg-[#EEF2F7] px-2.5"
+                  >
+                    {[0, 1, 2, 3, 4].map((bar) => (
+                      <span
+                        key={bar}
+                        className="h-3 w-0.5 rounded-full bg-[#1D3754] animate-[vyuhamWaveBar_0.85s_ease-in-out_infinite]"
+                        style={{ animationDelay: `${bar * 120}ms` }}
+                      />
+                    ))}
+                    <span className="ml-1 font-mono text-[9px] font-semibold text-[#1D3754]">
+                      {speakingLang}
+                    </span>
+                  </span>
+                )}
+              </div>
               <p className="text-xs text-slate-500">
                 Uses Web Speech API (`en-IN` / `ta-IN`) with calm pitch &amp; pace modulation.
               </p>

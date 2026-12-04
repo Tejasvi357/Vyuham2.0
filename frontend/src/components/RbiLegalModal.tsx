@@ -5,8 +5,16 @@ import {
   ExternalLink,
   Scale,
   ShieldCheck,
-  X,
 } from 'lucide-react';
+import { Badge } from './ui/badge';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from './ui/dialog';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs';
 import type { HoldCase } from '../types';
 
 interface RbiLegalModalProps {
@@ -109,190 +117,172 @@ export const RbiLegalModal: React.FC<RbiLegalModalProps> = ({ open, onClose, act
   const [tab, setTab] = useState<'sop' | 'refs'>('sop');
   const [verifyLive, setVerifyLive] = useState(true);
 
-  if (!open) return null;
-
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-[#0F172A]/30 backdrop-blur-[2px]">
-      <div className="flex h-full w-full max-w-[500px] flex-col bg-white shadow-2xl border-l border-[#E7E3DA]">
+    <Dialog open={open} onOpenChange={(nextOpen) => { if (!nextOpen) onClose(); }}>
+      <DialogContent className="p-0">
         {/* Deep RBI Navy Header */}
-        <div className="bg-[#1D3754] px-6 py-5 text-white">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <div className="flex items-center gap-1.5 text-[11px] font-medium tracking-[0.14em] text-[#D6B26B] uppercase">
-                <Scale className="h-3.5 w-3.5" />
-                <span>Reserve Bank of India · References</span>
-              </div>
-              <h2 className="mt-1.5 font-serif text-2xl font-semibold tracking-tight text-white">
-                RBI Rules &amp; Legal Reference
-              </h2>
-              <p className="mt-0.5 text-xs text-slate-300">
-                The safeguards behind every case decision.
-              </p>
-            </div>
-            <button
-              onClick={onClose}
-              aria-label="Close legal reference"
-              className="rounded-lg border border-white/20 p-1.5 text-slate-200 transition hover:bg-white/10"
-            >
-              <X className="h-4 w-4" />
-            </button>
+        <DialogHeader className="bg-[#1D3754] px-6 py-5 text-white">
+          <div className="flex items-center gap-1.5 text-[11px] font-medium tracking-[0.14em] text-[#D6B26B] uppercase">
+            <Scale className="h-3.5 w-3.5" />
+            <span>Reserve Bank of India · References</span>
           </div>
-        </div>
+          <DialogTitle className="mt-1.5 text-white">
+            RBI Rules &amp; Legal Reference
+          </DialogTitle>
+          <DialogDescription className="text-slate-300">
+            The safeguards behind every case decision.
+          </DialogDescription>
+        </DialogHeader>
 
-        {/* Sub-Tabs */}
-        <div className="flex items-center gap-2 border-b border-[#E7E3DA] bg-[#FAF9F6] px-6 py-3">
-          <button
-            onClick={() => setTab('sop')}
-            className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-medium transition ${
-              tab === 'sop'
-                ? 'bg-[#EEF2F7] text-[#1D3754] ring-1 ring-[#D4DCE8]'
-                : 'text-slate-600 hover:bg-white'
-            }`}
-          >
-            <ShieldCheck className="h-3.5 w-3.5" />
-            <span>SOP checklist</span>
-            <span className="font-mono text-[11px] opacity-70">05</span>
-          </button>
-          <button
-            onClick={() => setTab('refs')}
-            className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-medium transition ${
-              tab === 'refs'
-                ? 'bg-[#EEF2F7] text-[#1D3754] ring-1 ring-[#D4DCE8]'
-                : 'text-slate-600 hover:bg-white'
-            }`}
-          >
-            <BookOpen className="h-3.5 w-3.5" />
-            <span>RBI references</span>
-            <span className="font-mono text-[11px] opacity-70">05</span>
-          </button>
-        </div>
+        {/* Sub-Tabs via shadcn/ui Tabs */}
+        <Tabs
+          value={tab}
+          onValueChange={(v) => setTab(v as 'sop' | 'refs')}
+          className="flex min-h-0 flex-1 flex-col"
+        >
+          <div className="border-b border-[#E7E3DA] bg-[#FAF9F6] px-6 py-3">
+            <TabsList className="border-none bg-transparent p-0 gap-2">
+              <TabsTrigger
+                value="sop"
+                className="gap-2 rounded-lg px-3.5 py-2 data-[state=active]:bg-[#EEF2F7] data-[state=active]:text-[#1D3754] data-[state=active]:ring-1 data-[state=active]:ring-[#D4DCE8]"
+              >
+                <ShieldCheck className="h-3.5 w-3.5" />
+                <span>SOP checklist</span>
+                <span className="font-mono text-[11px] opacity-70">05</span>
+              </TabsTrigger>
+              <TabsTrigger
+                value="refs"
+                className="gap-2 rounded-lg px-3.5 py-2 data-[state=active]:bg-[#EEF2F7] data-[state=active]:text-[#1D3754] data-[state=active]:ring-1 data-[state=active]:ring-[#D4DCE8]"
+              >
+                <BookOpen className="h-3.5 w-3.5" />
+                <span>RBI references</span>
+                <span className="font-mono text-[11px] opacity-70">05</span>
+              </TabsTrigger>
+            </TabsList>
+          </div>
 
-        {/* Scrollable Content */}
-        <div className="vyuham-scroll flex-1 overflow-y-auto px-6 py-5 space-y-4">
-          {tab === 'sop' ? (
-            <>
-              {/* Verify Against Current Case Toggle */}
-              <div className="flex items-center justify-between rounded-xl border border-[#E7E3DA] bg-[#FAF9F6] px-4 py-3">
-                <div>
-                  <div className="text-xs font-semibold text-[#1A2433]">
-                    Verify Against Current Case
-                  </div>
-                  <div className="mt-0.5 text-[11px] text-slate-500">
-                    {activeCase
-                      ? `${activeCase.case_id} · Day ${activeCase.days_elapsed} (${activeCase.status.replace('_', ' ')})`
-                      : 'Select or score a case to live-verify active rules'}
-                  </div>
+          <TabsContent value="sop" className="vyuham-scroll flex-1 overflow-y-auto px-6 py-5 space-y-4">
+            {/* Verify Against Current Case Toggle */}
+            <div className="flex items-center justify-between rounded-xl border border-[#E7E3DA] bg-[#FAF9F6] px-4 py-3">
+              <div>
+                <div className="text-xs font-semibold text-[#1A2433]">
+                  Verify Against Current Case
                 </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={verifyLive}
-                  onClick={() => setVerifyLive((v) => !v)}
-                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
-                    verifyLive ? 'bg-[#1D3754]' : 'bg-slate-300'
-                  }`}
-                >
-                  <span
-                    className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
-                      verifyLive ? 'translate-x-5' : 'translate-x-0'
-                    }`}
-                  />
-                </button>
+                <div className="mt-0.5 text-[11px] text-slate-500">
+                  {activeCase
+                    ? `${activeCase.case_id} · Day ${activeCase.days_elapsed} (${activeCase.status.replace('_', ' ')})`
+                    : 'Select or score a case to live-verify active rules'}
+                </div>
               </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={verifyLive}
+                onClick={() => setVerifyLive((v) => !v)}
+                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
+                  verifyLive ? 'bg-[#1D3754]' : 'bg-slate-300'
+                }`}
+              >
+                <span
+                  className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
+                    verifyLive ? 'translate-x-5' : 'translate-x-0'
+                  }`}
+                />
+              </button>
+            </div>
 
-              {activeCase && verifyLive && (
-                <div className="rounded-lg border border-[#D6B26B]/50 bg-[#FBF7EE] px-3.5 py-2.5 text-[11px] text-[#5C4518]">
-                  Live check for <strong>{activeCase.case_id}</strong>: Day{' '}
-                  <strong>{activeCase.days_elapsed}</strong> · Proof submitted:{' '}
-                  <strong>{activeCase.proof ? 'Yes' : 'No'}</strong> · Police escalated:{' '}
-                  <strong>{activeCase.status === 'POLICE_ESCALATED' ? 'Yes' : 'No'}</strong>
-                </div>
-              )}
+            {activeCase && verifyLive && (
+              <div className="rounded-lg border border-[#D6B26B]/50 bg-[#FBF7EE] px-3.5 py-2.5 text-[11px] text-[#5C4518]">
+                Live check for <strong>{activeCase.case_id}</strong>: Day{' '}
+                <strong>{activeCase.days_elapsed}</strong> · Proof submitted:{' '}
+                <strong>{activeCase.proof ? 'Yes' : 'No'}</strong> · Police escalated:{' '}
+                <strong>{activeCase.status === 'POLICE_ESCALATED' ? 'Yes' : 'No'}</strong>
+              </div>
+            )}
 
-              {/* 5-point Statutory SOP Checklist */}
-              <div className="divide-y divide-[#EFECE4]">
-                {SOP_ITEMS.map((item) => {
-                  const isActive = Boolean(verifyLive && activeCase && item.matchRule(activeCase));
-                  return (
-                    <div
-                      key={item.num}
-                      className={`py-4 px-3 -mx-3 rounded-xl transition ${
-                        isActive ? 'bg-[#F0F5FA] ring-1 ring-[#1D3754]/20' : ''
-                      }`}
-                    >
-                      <div className="flex items-start gap-3">
-                        <span
-                          className={`mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full font-mono text-[11px] font-semibold ${
-                            isActive
-                              ? 'bg-[#1D3754] text-white'
-                              : 'bg-[#F2EFE9] text-slate-600'
-                          }`}
-                        >
-                          {item.num}
-                        </span>
-                        <div className="flex-1">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-[10px] font-semibold tracking-wider text-slate-500 uppercase">
-                              {item.category}
-                            </span>
-                            {isActive && (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-[#1D3754] px-2 py-0.5 text-[10px] font-medium text-white">
-                                <CheckCircle2 className="h-3 w-3 text-[#D6B26B]" />
-                                {item.badgeText}
-                              </span>
-                            )}
-                          </div>
-                          <h3 className="mt-1 font-serif text-base font-semibold text-[#1A2433]">
-                            {item.title}
-                          </h3>
-                          <p className="mt-1 text-xs leading-relaxed text-slate-600">{item.desc}</p>
+            {/* 5-point Statutory SOP Checklist */}
+            <div className="divide-y divide-[#EFECE4]">
+              {SOP_ITEMS.map((item) => {
+                const isActive = Boolean(verifyLive && activeCase && item.matchRule(activeCase));
+                return (
+                  <div
+                    key={item.num}
+                    className={`py-4 px-3 -mx-3 rounded-xl transition ${
+                      isActive ? 'bg-[#F0F5FA] ring-1 ring-[#1D3754]/20' : ''
+                    }`}
+                  >
+                    <div className="flex items-start gap-3">
+                      <span
+                        className={`mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full font-mono text-[11px] font-semibold ${
+                          isActive
+                            ? 'bg-[#1D3754] text-white'
+                            : 'bg-[#F2EFE9] text-slate-600'
+                        }`}
+                      >
+                        {item.num}
+                      </span>
+                      <div className="flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[10px] font-semibold tracking-wider text-slate-500 uppercase">
+                            {item.category}
+                          </span>
+                          {isActive && (
+                            <Badge variant="default" className="bg-[#1D3754] text-white border-[#1D3754]">
+                              <CheckCircle2 className="h-3 w-3 text-[#D6B26B]" />
+                              {item.badgeText}
+                            </Badge>
+                          )}
                         </div>
+                        <h3 className="mt-1 font-serif text-base font-semibold text-[#1A2433]">
+                          {item.title}
+                        </h3>
+                        <p className="mt-1 text-xs leading-relaxed text-slate-600">{item.desc}</p>
                       </div>
                     </div>
-                  );
-                })}
-              </div>
-            </>
-          ) : (
-            <>
-              <p className="text-xs text-slate-500">
-                Five official Reserve Bank of India regulatory sources governing this workspace:
-              </p>
-              <div className="divide-y divide-[#EFECE4]">
-                {RBI_REFERENCES.map((refItem) => (
-                  <a
-                    key={refItem.num}
-                    href={refItem.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="group block py-4 px-3 -mx-3 rounded-xl transition hover:bg-[#FAF9F6]"
-                  >
-                    <div className="flex items-center justify-between text-[11px] text-slate-500">
-                      <span className="font-mono font-medium text-[#1D3754]">
-                        {refItem.num} / {refItem.ref}
-                      </span>
-                      <span>{refItem.date}</span>
-                    </div>
-                    <div className="mt-1 flex items-start justify-between gap-3">
-                      <h3 className="font-serif text-[15px] font-semibold text-[#1A2433] group-hover:text-[#1D3754]">
-                        {refItem.title}
-                      </h3>
-                      <ExternalLink className="mt-0.5 h-4 w-4 shrink-0 text-slate-400 group-hover:text-[#1D3754]" />
-                    </div>
-                    <p className="mt-1 text-xs leading-relaxed text-slate-600">{refItem.desc}</p>
-                  </a>
-                ))}
-              </div>
-            </>
-          )}
-        </div>
+                  </div>
+                );
+              })}
+            </div>
+          </TabsContent>
+
+          <TabsContent value="refs" className="vyuham-scroll flex-1 overflow-y-auto px-6 py-5 space-y-4">
+            <p className="text-xs text-slate-500">
+              Five official Reserve Bank of India regulatory sources governing this workspace:
+            </p>
+            <div className="divide-y divide-[#EFECE4]">
+              {RBI_REFERENCES.map((refItem) => (
+                <a
+                  key={refItem.num}
+                  href={refItem.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="group block py-4 px-3 -mx-3 rounded-xl transition hover:bg-[#FAF9F6]"
+                >
+                  <div className="flex items-center justify-between text-[11px] text-slate-500">
+                    <span className="font-mono font-medium text-[#1D3754]">
+                      {refItem.num} / {refItem.ref}
+                    </span>
+                    <span>{refItem.date}</span>
+                  </div>
+                  <div className="mt-1 flex items-start justify-between gap-3">
+                    <h3 className="font-serif text-[15px] font-semibold text-[#1A2433] group-hover:text-[#1D3754]">
+                      {refItem.title}
+                    </h3>
+                    <ExternalLink className="mt-0.5 h-4 w-4 shrink-0 text-slate-400 group-hover:text-[#1D3754]" />
+                  </div>
+                  <p className="mt-1 text-xs leading-relaxed text-slate-600">{refItem.desc}</p>
+                </a>
+              ))}
+            </div>
+          </TabsContent>
+        </Tabs>
 
         {/* Footer Disclaimer */}
         <div className="border-t border-[#E7E3DA] bg-[#FAF9F6] px-6 py-3 text-[11px] text-slate-500">
           Reference guidance aligned with RBI/2026-27/311–316 (Nov 27, 2026). Confirm official RBI
           gazette text before binding legal or operational enforcement.
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 };

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Activity,
   AlertCircle,
@@ -6,17 +6,25 @@ import {
   CheckCircle2,
   Download,
   FileText,
+  Landmark,
   Play,
   ShieldCheck,
   Sparkles,
+  Store,
+  UserCheck,
   Users,
   Volume2,
   VolumeX,
+  Wallet,
   XCircle,
 } from 'lucide-react';
 import { ConnectionGraph } from '../components/ConnectionGraph';
 import { OrbitLedger3D } from '../components/OrbitLedger3D';
 import { TiltGlassCard } from '../components/TiltGlassCard';
+import { AnimatedBeam } from '../components/magicui/animated-beam';
+import { AnimatedCircularProgressBar } from '../components/magicui/animated-circular-progress-bar';
+import { AnimatedList } from '../components/magicui/animated-list';
+import { Badge } from '../components/ui/badge';
 import { speakGuidance, stopSpeaking } from '../voice';
 import type {
   AlertItem,
@@ -75,6 +83,11 @@ export const InvestigatorView: React.FC<InvestigatorViewProps> = ({
 }) => {
   const [speaking, setSpeaking] = useState(false);
   const [showPacket, setShowPacket] = useState(false);
+  const beamContainerRef = useRef<HTMLDivElement | null>(null);
+  const victimRef = useRef<HTMLDivElement | null>(null);
+  const muleRef = useRef<HTMLDivElement | null>(null);
+  const walletRef = useRef<HTMLDivElement | null>(null);
+  const merchantRef = useRef<HTMLDivElement | null>(null);
 
   const handleVoiceBrief = () => {
     if (speaking) {
@@ -217,6 +230,75 @@ export const InvestigatorView: React.FC<InvestigatorViewProps> = ({
         </TiltGlassCard>
       </div>
 
+      {/* Cross-Bank AnimatedBeam Flow Strip (Victim -> Mule Account -> Wallet -> Fake Merchant) */}
+      <div
+        ref={beamContainerRef}
+        className="relative overflow-hidden rounded-2xl border border-[#E7E3DA] bg-white px-5 py-4"
+      >
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              Cross-Bank Taint Hop Trace
+            </span>
+            <Badge variant="hmac">
+              {scoreResult?.connection_analyzer?.shared_device_hmac || 'DEV-HMAC-9F31A8C0'}
+            </Badge>
+          </div>
+          <Badge variant={isFlagged ? 'critical' : 'low'}>
+            {isFlagged ? 'Coordinated Multi-Hop Active' : 'Verified Clean Path'}
+          </Badge>
+        </div>
+
+        <div className="relative z-10 grid grid-cols-4 items-center gap-3">
+          {[
+            {
+              refObj: victimRef,
+              title: 'Victim Origin',
+              sub: scoreResult?.source || 'ACC-1005',
+              icon: <UserCheck className="h-4 w-4 text-[#1D3754]" />,
+              cls: 'border-[#D4DCE8] bg-[#FAF9F6]',
+            },
+            {
+              refObj: muleRef,
+              title: 'Mule Account',
+              sub: scoreResult?.account_id || 'ACC-1126',
+              icon: <Landmark className="h-4 w-4 text-amber-800" />,
+              cls: isFlagged ? 'border-amber-300 bg-amber-50' : 'border-[#E7E3DA] bg-[#FAF9F6]',
+            },
+            {
+              refObj: walletRef,
+              title: 'Exit Wallet',
+              sub: 'WLT-EXIT-909',
+              icon: <Wallet className="h-4 w-4 text-rose-700" />,
+              cls: isFlagged ? 'border-rose-300 bg-rose-50' : 'border-[#E7E3DA] bg-[#FAF9F6]',
+            },
+            {
+              refObj: merchantRef,
+              title: 'Fake Merchant',
+              sub: 'MRC-SHELL-FX9',
+              icon: <Store className="h-4 w-4 text-rose-800" />,
+              cls: isFlagged ? 'border-rose-400 bg-rose-50/90' : 'border-[#E7E3DA] bg-[#FAF9F6]',
+            },
+          ].map((hop) => (
+            <div
+              key={hop.title}
+              ref={hop.refObj}
+              className={`relative z-10 flex flex-col items-center rounded-xl border px-2.5 py-2.5 text-center shadow-sm ${hop.cls}`}
+            >
+              <div className="flex h-7 w-7 items-center justify-center rounded-full bg-white border border-[#E7E3DA]">
+                {hop.icon}
+              </div>
+              <div className="mt-1 text-[11px] font-semibold text-[#1A2433]">{hop.title}</div>
+              <div className="font-mono text-[10px] text-slate-500 truncate max-w-full">{hop.sub}</div>
+            </div>
+          ))}
+        </div>
+
+        <AnimatedBeam containerRef={beamContainerRef} fromRef={victimRef} toRef={muleRef} duration={2.2} />
+        <AnimatedBeam containerRef={beamContainerRef} fromRef={muleRef} toRef={walletRef} duration={2.5} />
+        <AnimatedBeam containerRef={beamContainerRef} fromRef={walletRef} toRef={merchantRef} duration={2.8} />
+      </div>
+
       {/* 1-Click Scenario Bar */}
       <div className="rounded-2xl border border-[#E7E3DA] bg-white p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -275,46 +357,48 @@ export const InvestigatorView: React.FC<InvestigatorViewProps> = ({
             </p>
           </div>
 
-          <div className="vyuham-scroll max-h-[540px] divide-y divide-[#F0EDE6] overflow-y-auto">
-            {alerts.map((al) => {
-              const selected = scoreResult?.tx_id === al.tx_id;
-              const badgeCls =
-                al.severity === 'CRITICAL'
-                  ? 'bg-rose-100 text-rose-800 border-rose-200'
-                  : al.severity === 'HIGH'
-                  ? 'bg-amber-100 text-amber-800 border-amber-200'
-                  : al.severity === 'LOW'
-                  ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
-                  : 'bg-slate-100 text-slate-700 border-slate-200';
-              return (
-                <button
-                  key={al.tx_id}
-                  onClick={() => onSelectAlert(al)}
-                  className={`w-full text-left px-4 py-3 transition hover:bg-[#FAF9F6] ${
-                    selected ? 'bg-[#F4EBDD]/70 border-l-4 border-l-[#1D3754]' : ''
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-xs font-semibold text-[#1A2433]">
-                      {al.tx_id} · {al.account_id}
-                    </span>
-                    <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${badgeCls}`}>
-                      {al.severity}
-                    </span>
-                  </div>
-                  <div className="mt-1 flex items-center justify-between text-xs text-slate-600">
-                    <span>{al.typology.replace('_', ' ')}</span>
-                    <span className="font-semibold text-[#1A2433]">
-                      ₹{al.amount.toLocaleString('en-IN')}
-                    </span>
-                  </div>
-                  <div className="mt-1 flex items-center justify-between text-[11px] text-slate-500">
-                    <span>Score: {al.risk_score.toFixed(1)}/100</span>
-                    <span>Priority ₹{(al.priority_value / 100000).toFixed(1)}L</span>
-                  </div>
-                </button>
-              );
-            })}
+          <div className="vyuham-scroll max-h-[540px] overflow-y-auto">
+            <AnimatedList className="divide-y divide-[#F0EDE6]" delayMs={45}>
+              {alerts.map((al) => {
+                const selected = scoreResult?.tx_id === al.tx_id;
+                const badgeVariant =
+                  al.severity === 'CRITICAL'
+                    ? 'critical'
+                    : al.severity === 'HIGH'
+                    ? 'high'
+                    : al.severity === 'LOW'
+                    ? 'low'
+                    : 'medium';
+                return (
+                  <button
+                    key={al.tx_id}
+                    onClick={() => onSelectAlert(al)}
+                    className={`w-full text-left px-4 py-3 transition hover:bg-[#FAF9F6] ${
+                      selected ? 'bg-[#F4EBDD]/70 border-l-4 border-l-[#1D3754]' : ''
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-xs font-semibold text-[#1A2433]">
+                        {al.tx_id} · {al.account_id}
+                      </span>
+                      <Badge variant={badgeVariant}>{al.severity}</Badge>
+                    </div>
+                    <div className="mt-1 flex items-center justify-between text-xs text-slate-600">
+                      <Badge variant="outline" className="text-[10px]">
+                        {al.typology.replace('_', ' ')}
+                      </Badge>
+                      <span className="font-semibold text-[#1A2433]">
+                        ₹{al.amount.toLocaleString('en-IN')}
+                      </span>
+                    </div>
+                    <div className="mt-1 flex items-center justify-between text-[11px] text-slate-500">
+                      <span>Score: {al.risk_score.toFixed(1)}/100</span>
+                      <span>Priority ₹{(al.priority_value / 100000).toFixed(1)}L</span>
+                    </div>
+                  </button>
+                );
+              })}
+            </AnimatedList>
           </div>
         </div>
 
@@ -385,7 +469,7 @@ export const InvestigatorView: React.FC<InvestigatorViewProps> = ({
                   </button>
                 </div>
 
-                {/* 3-Signal Points Breakdown & Composite Risk Gauge */}
+                {/* 3-Signal Points Breakdown & Magic UI AnimatedCircularProgressBar */}
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
                   <TiltGlassCard
                     maxTilt={12}
@@ -393,27 +477,19 @@ export const InvestigatorView: React.FC<InvestigatorViewProps> = ({
                     sheenColor={isFlagged ? 'rgba(225, 29, 72, 0.28)' : 'rgba(16, 185, 129, 0.28)'}
                   >
                     <div className="flex items-center gap-3">
-                      <svg viewBox="0 0 36 36" className="h-14 w-14 shrink-0 -rotate-90">
-                        <circle cx="18" cy="18" r="15.5" fill="none" stroke="#E7E3DA" strokeWidth="3.5" />
-                        <circle
-                          cx="18"
-                          cy="18"
-                          r="15.5"
-                          fill="none"
-                          stroke={isFlagged ? '#be123c' : '#047857'}
-                          strokeWidth="3.5"
-                          strokeDasharray={`${Math.min(100, scoreResult.risk_score)} 100`}
-                          strokeLinecap="round"
-                        />
-                      </svg>
+                      <AnimatedCircularProgressBar
+                        value={scoreResult.risk_score}
+                        size={68}
+                        label="SCORE"
+                      />
                       <div>
                         <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
                           Risk Gauge
                         </div>
-                        <div className={`font-serif text-xl font-semibold ${isFlagged ? 'text-rose-700' : 'text-emerald-700'}`}>
-                          {scoreResult.risk_score.toFixed(1)}
-                        </div>
-                        <div className="text-[10px] text-slate-500">out of 100</div>
+                        <Badge variant={isFlagged ? 'critical' : 'low'} className="mt-1">
+                          {isFlagged ? 'FLAGGED' : 'CLEAN'}
+                        </Badge>
+                        <div className="mt-1 text-[10px] text-slate-500">out of 100</div>
                       </div>
                     </div>
                   </TiltGlassCard>
