@@ -216,7 +216,9 @@ export const CustomerClarityView: React.FC<CustomerClarityViewProps> = ({
             </button>
           </div>
           {lookupStatus && (
-            <div className="mt-1.5 text-[11px] text-slate-600">{lookupStatus}</div>
+            <div role="status" aria-live="polite" className="mt-1.5 text-[11px] text-slate-600">
+              {lookupStatus}
+            </div>
           )}
         </div>
         <div className="flex flex-wrap gap-1.5">
@@ -533,8 +535,11 @@ export const CustomerClarityView: React.FC<CustomerClarityViewProps> = ({
             </div>
 
             <div>
-              <label className="block text-[11px] font-medium text-slate-600">Document Type</label>
+              <label htmlFor="proof-doc-type" className="block text-[11px] font-medium text-slate-600">
+                Document Type
+              </label>
               <select
+                id="proof-doc-type"
                 value={docType}
                 onChange={(e) => setDocType(e.target.value)}
                 className="mt-1 w-full rounded-xl border border-[#E7E3DA] bg-[#FAF9F6] px-3 py-2 text-xs text-[#1A2433] focus:border-[#1D3754] focus:outline-none"
@@ -547,10 +552,11 @@ export const CustomerClarityView: React.FC<CustomerClarityViewProps> = ({
             </div>
 
             <div>
-              <label className="block text-[11px] font-medium text-slate-600">
+              <label htmlFor="proof-file-input" className="block text-[11px] font-medium text-slate-600">
                 Attach Document
               </label>
               <input
+                id="proof-file-input"
                 type="file"
                 onChange={(e) => {
                   const file = e.target.files?.[0];
@@ -562,10 +568,11 @@ export const CustomerClarityView: React.FC<CustomerClarityViewProps> = ({
             </div>
 
             <div>
-              <label className="block text-[11px] font-medium text-slate-600">
+              <label htmlFor="proof-explanation" className="block text-[11px] font-medium text-slate-600">
                 Explanation / Voice Statement
               </label>
               <textarea
+                id="proof-explanation"
                 rows={3}
                 value={explanation}
                 onChange={(e) => setExplanation(e.target.value)}

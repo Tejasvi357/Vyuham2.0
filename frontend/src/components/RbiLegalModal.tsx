@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   BookOpen,
   CheckCircle2,
@@ -117,17 +117,35 @@ export const RbiLegalModal: React.FC<RbiLegalModalProps> = ({ open, onClose, act
   const [tab, setTab] = useState<'sop' | 'refs'>('sop');
   const [verifyLive, setVerifyLive] = useState(true);
 
+  useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [open, onClose]);
+
   return (
     <Dialog open={open} onOpenChange={(nextOpen) => { if (!nextOpen) onClose(); }}>
-      <DialogContent className="p-0">
+      <DialogContent
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="rbi-modal-title"
+        className="p-0"
+      >
         {/* Deep RBI Navy Header */}
         <DialogHeader className="bg-[#1D3754] px-6 py-5 text-white">
           <div className="flex items-center gap-1.5 text-[11px] font-medium tracking-[0.14em] text-[#D6B26B] uppercase">
-            <Scale className="h-3.5 w-3.5" />
+            <Scale className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Reserve Bank of India · References</span>
           </div>
-          <DialogTitle className="mt-1.5 text-white">
-            RBI Rules &amp; Legal Reference
+          <DialogTitle asChild>
+            <h2 id="rbi-modal-title" className="mt-1.5 font-serif text-2xl font-semibold tracking-tight text-white">
+              RBI Rules &amp; Legal Reference
+            </h2>
           </DialogTitle>
           <DialogDescription className="text-slate-300">
             The safeguards behind every case decision.
@@ -141,20 +159,28 @@ export const RbiLegalModal: React.FC<RbiLegalModalProps> = ({ open, onClose, act
           className="flex min-h-0 flex-1 flex-col"
         >
           <div className="border-b border-[#E7E3DA] bg-[#FAF9F6] px-6 py-3">
-            <TabsList className="border-none bg-transparent p-0 gap-2">
+            <TabsList
+              role="tablist"
+              aria-label="RBI legal reference sections"
+              className="border-none bg-transparent p-0 gap-2"
+            >
               <TabsTrigger
                 value="sop"
+                role="tab"
+                aria-selected={tab === 'sop'}
                 className="gap-2 rounded-lg px-3.5 py-2 data-[state=active]:bg-[#EEF2F7] data-[state=active]:text-[#1D3754] data-[state=active]:ring-1 data-[state=active]:ring-[#D4DCE8]"
               >
-                <ShieldCheck className="h-3.5 w-3.5" />
+                <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>SOP checklist</span>
                 <span className="font-mono text-[11px] opacity-70">05</span>
               </TabsTrigger>
               <TabsTrigger
                 value="refs"
+                role="tab"
+                aria-selected={tab === 'refs'}
                 className="gap-2 rounded-lg px-3.5 py-2 data-[state=active]:bg-[#EEF2F7] data-[state=active]:text-[#1D3754] data-[state=active]:ring-1 data-[state=active]:ring-[#D4DCE8]"
               >
-                <BookOpen className="h-3.5 w-3.5" />
+                <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>RBI references</span>
                 <span className="font-mono text-[11px] opacity-70">05</span>
               </TabsTrigger>
@@ -178,6 +204,7 @@ export const RbiLegalModal: React.FC<RbiLegalModalProps> = ({ open, onClose, act
                 type="button"
                 role="switch"
                 aria-checked={verifyLive}
+                aria-label="Verify against current case"
                 onClick={() => setVerifyLive((v) => !v)}
                 className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
                   verifyLive ? 'bg-[#1D3754]' : 'bg-slate-300'

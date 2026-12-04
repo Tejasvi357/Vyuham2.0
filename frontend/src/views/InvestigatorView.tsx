@@ -648,7 +648,11 @@ export const InvestigatorView: React.FC<InvestigatorViewProps> = ({
                 </div>
 
                 {feedbackBanner && (
-                  <div className="rounded-xl border border-[#D6B26B]/60 bg-[#FBF7EE] px-3.5 py-2 text-xs text-[#5C4518]">
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    className="rounded-xl border border-[#D6B26B]/60 bg-[#FBF7EE] px-3.5 py-2 text-xs text-[#5C4518]"
+                  >
                     {feedbackBanner}
                   </div>
                 )}

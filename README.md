@@ -212,34 +212,36 @@ Vyuham/
 | `GET /api/receipt/{case_id}` | `api_server.py` | Official Zero-Fee Hold / Clearance / Police Escalation receipt (`SHA-256` + printable HTML) |
 | `GET /api/metrics` | `api_server.py` | Live evaluation over 8,900 transactions (`Precision`, `Recall`, `F1`, `FPR`, `Latency ms/tx`, `Clean Cashflow %`) |
 
-### `PS-FIN-03` Requirement-to-Implementation Traceability Matrix
+### `PS-FIN-03` Requirement-to-Implementation & Test Mapping
 
-| `PS-FIN-03` / RBI Requirement | Implementation Proof in Code |
-| :--- | :--- |
-| **All 5 Fraud Typologies + Innocent-Split Differentiation** | `train_vyuham.py` (`8,900` txs across `IDENTITY_THEFT`, `COORDINATED_TXN`, `ACCOUNT_TAKEOVER`, `FAKE_MERCHANT`, `MONEY_LAUNDERING`, `INNOCENT_SPLIT`) + `GET /api/demo/scenarios` |
-| **3-Signal Hybrid Detection (`<50 ms/tx`)** | `api_server.py:_score_feature_dict` + `vyuham_addons.py:compute_signal_breakdown` (EWMA Behavioral + `IsolationForest` + `NetworkX`) |
-| **Privacy-Preserving Cross-Bank Linking** | Salted `HMAC-SHA256` (`hmac_hash` in `vyuham_addons.py`) attached to `connection_analyzer` edges (`shared_device_hmac`, `shared_ip_hmac`) |
-| **Downstream Balance-Drain Detection** | `total_balance < tainted_inflow` triggers `downstream_drain_detected` & red animated flow paths in `ConnectionGraph.tsx` |
-| **Zero Blanket Freezes (LIBR Surgical Hold)** | `vyuham_addons.py:create_hold` + `ComplianceView.tsx` impact preview (*"0 genuine EMIs/bills bounced"*) |
-| **RBI `7+7+30` + Day-31 Auto-Release & PIN-to-Police** | `vyuham_addons.py:advance_hold_timeline` + `resolve_police_station` + `RbiLegalModal.tsx` live rule highlighter |
-| **Multilingual Calm Voice & Accessibility (WCAG 2.1 AA)** | `frontend/src/voice.ts` (`ta-IN` & `en-IN` Web Speech TTS/STT), `aria-live` status updates, keyboard-navigable dialogs |
+| `PS-FIN-03` / RBI Requirement | Implementation Modules & Features | Automated Test Coverage |
+| :--- | :--- | :--- |
+| **All 5 Fraud Typologies + Innocent-Split Differentiation** | `train_vyuham.py` (`8,900` txs across `IDENTITY_THEFT`, `COORDINATED_TXN`, `ACCOUNT_TAKEOVER`, `FAKE_MERCHANT`, `MONEY_LAUNDERING`, `INNOCENT_SPLIT`) + `GET /api/demo/scenarios` | `tests/test_api.py` (`test_all_six_scenarios_score_and_feedback_adaptation`) |
+| **3-Signal Hybrid Detection (`0–100`, `<50 ms/tx`) & Alert Ranking** | `api_server.py` (`_score_feature_dict`, `_derive_signals`, `GET /api/alerts`) + `vyuham_addons.py:compute_signal_breakdown` + `InvestigatorView.tsx` | `tests/test_api.py`, `tests/test_ml_eval.py`, `Portals.test.tsx` |
+| **Connected Network, Drain Detection & Adaptive Feedback** | `vyuham_addons.py` (`hmac_hash`, `build_connection_analyzer`, `apply_feedback`) + `ConnectionGraph.tsx` + `OrbitLedger3D.tsx` | `tests/test_addons.py`, `tests/test_api.py`, `librAndNormalizers.test.ts` |
+| **Zero Blanket Freezes (LIBR Surgical Hold)** | `vyuham_addons.py:create_hold` + `frontend/src/lib/vyuhamHelpers.ts` (`clampBalanceSplit`) + `BeforeAfterCompare.tsx` | `vyuhamHelpers.test.ts`, `tests/test_addons.py`, `tests/test_ml_eval.py` |
+| **RBI `7+7+30` + Day-31 Auto-Release, PIN Police & SHA-256 Receipts** | `frontend/src/constants/cases.ts` + `vyuham_addons.py` (`advance_hold_timeline`, `get_receipt`) + `ComplianceView.tsx` + `RbiLegalModal.tsx` | `tests/test_addons.py`, `Portals.test.tsx`, `AccessibilityAndApp.test.tsx` |
+| **Multilingual Voice, Role-Gated Auth & WCAG 2.1 AA Accessibility** | `frontend/src/voice.ts` (`ta-IN` / `en-IN`), `InvestigatorAuthGate.tsx`, `App.tsx` landmarks/`aria-live`, `index.css` focus & reduced motion | `InvestigatorAuthGate.test.tsx`, `AccessibilityAndApp.test.tsx`, `tests/test_ml_eval.py` |
 
 ---
 
-## 7. Quickstart, Benchmarks & Privacy Guarantees
+## 7. Quickstart, Tests, Benchmarks & Privacy Guarantees
 
-### Local Setup & Verification
+### Local Setup & Automated Test Suite
 
 ```bash
-# 1. Configure environment & start FastAPI backend (:8000)
-cp .env.example .env   # Add your GEMINI_API_KEY (optional: offline fallback works out of the box)
-pip install fastapi uvicorn pandas numpy scikit-learn networkx python-dotenv pydantic google-genai
+# 1. Install backend & test dependencies, then start FastAPI backend (:8000)
+cp .env.example .env   # Add GEMINI_API_KEY (optional: offline fallback works out of the box)
+pip install -r requirements.txt
+pytest -v tests/
 uvicorn api_server:app --reload --port 8000
 
-# 2. Start React + Vite frontend (:5173)
+# 2. Install frontend dependencies, run Vitest + TypeScript + build, or start dev server (:5173)
 cd frontend
 cp .env.example .env   # VITE_API_BASE_URL=http://localhost:8000
 npm install
+npm test               # Runs Vitest (17 tests across helpers, portals, auth gate, a11y)
+npx tsc -b && npm run build
 npm run dev
 ```
 

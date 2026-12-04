@@ -687,7 +687,13 @@ export function App() {
   };
 
   return (
-    <div className="flex min-h-screen bg-[#FAF9F6] text-[#1A2433]">
+    <div lang="en-IN" className="flex min-h-screen bg-[#FAF9F6] text-[#1A2433]">
+      <a
+        href="#main-workspace"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-[#1D3754] focus:px-3.5 focus:py-2 focus:text-xs focus:font-semibold focus:text-white focus:shadow-lg"
+      >
+        Skip to main workspace
+      </a>
       {/* Left Sidebar (Warm Ivory) */}
       {sidebarOpen && (
         <aside className="hidden w-[264px] shrink-0 flex-col border-r border-[#E7E3DA] bg-[#F7F5F0] lg:flex">
@@ -726,7 +732,7 @@ export function App() {
             <div className="px-2 pb-1.5 text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
               Case Workspace
             </div>
-            <nav className="space-y-1">
+            <nav aria-label="Case workspace navigation" className="space-y-1">
               {[
                 { id: 'investigator' as PortalTab, label: 'Investigator', icon: Shield },
                 { id: 'compliance' as PortalTab, label: 'Bank Compliance', icon: Scale },
@@ -737,6 +743,8 @@ export function App() {
                 return (
                   <button
                     key={item.id}
+                    type="button"
+                    aria-current={active ? 'page' : undefined}
                     onClick={() => setPortal(item.id)}
                     className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-medium transition ${
                       active
@@ -745,10 +753,10 @@ export function App() {
                     }`}
                   >
                     <span className="flex items-center gap-2.5">
-                      <Icon className="h-3.5 w-3.5" />
+                      <Icon className="h-3.5 w-3.5" aria-hidden="true" />
                       {item.label}
                     </span>
-                    {active && <span className="h-1.5 w-1.5 rounded-full bg-[#1D3754]" />}
+                    {active && <span className="h-1.5 w-1.5 rounded-full bg-[#1D3754]" aria-hidden="true" />}
                   </button>
                 );
               })}
@@ -768,9 +776,8 @@ export function App() {
 
           {/* Sample Cases List */}
           <div className="vyuham-scroll flex-1 overflow-y-auto px-4">
-            <div className="flex items-center justify-between px-2 pb-2 text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
-              <span>Sample Cases</span>
-              <span className="font-mono">{String(cases.length).padStart(2, '0')}</span>
+            <div className="flex items-center justify-between px-2 pb-2 text-[10px] font-semibold tracking-wider text-slate-500 uppercase">
+              <span>Sample Cases ({String(cases.length).padStart(2, '0')})</span>
             </div>
             <div className="space-y-1.5">
               {cases.map((c) => {
@@ -844,7 +851,7 @@ export function App() {
             </div>
 
             <div>
-              <div className="text-[10px] text-slate-500">व्युहम् · बैंकिंग अनुपालन</div>
+              <div lang="hi" className="text-[10px] text-slate-500">व्युहम् · बैंकिंग अनुपालन</div>
               <div className="font-serif text-xl font-semibold leading-none text-[#1A2433]">
                 Vyuham
               </div>
@@ -903,8 +910,12 @@ export function App() {
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E7E3DA] bg-white px-5 py-2.5">
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex items-center gap-2 text-xs">
-              <span className="text-slate-500">Active case</span>
+              <label htmlFor="active-case-select" className="text-slate-600">
+                Active case
+              </label>
               <select
+                id="active-case-select"
+                aria-label="Select active case"
                 value={activeCase?.case_id || ''}
                 onChange={(e) => setActiveCaseId(e.target.value)}
                 className="rounded-lg border border-[#E7E3DA] bg-[#FAF9F6] px-2.5 py-1 font-mono text-xs font-semibold text-[#1A2433] focus:outline-none"
@@ -919,10 +930,16 @@ export function App() {
 
             {/* 3-View shadcn/ui Tabs Switcher */}
             <Tabs value={portal} onValueChange={(v) => setPortal(v as PortalTab)}>
-              <TabsList>
-                <TabsTrigger value="investigator">1. Investigator</TabsTrigger>
-                <TabsTrigger value="compliance">2. Bank Compliance</TabsTrigger>
-                <TabsTrigger value="customer">3. Customer Clarity</TabsTrigger>
+              <TabsList role="tablist" aria-label="Vyuham workspaces">
+                <TabsTrigger value="investigator" role="tab" aria-selected={portal === 'investigator'}>
+                  1. Investigator
+                </TabsTrigger>
+                <TabsTrigger value="compliance" role="tab" aria-selected={portal === 'compliance'}>
+                  2. Bank Compliance
+                </TabsTrigger>
+                <TabsTrigger value="customer" role="tab" aria-selected={portal === 'customer'}>
+                  3. Customer Clarity
+                </TabsTrigger>
               </TabsList>
             </Tabs>
           </div>
@@ -938,7 +955,12 @@ export function App() {
         </div>
 
         {/* Scrollable Workspace Body */}
-        <main className="vyuham-scroll flex-1 overflow-y-auto px-5 py-6 pb-36">
+        <main
+          id="main-workspace"
+          tabIndex={-1}
+          lang="en-IN"
+          className="vyuham-scroll flex-1 overflow-y-auto px-5 py-6 pb-36 focus:outline-none"
+        >
           <div className="mx-auto max-w-6xl space-y-5">
             {/* Calm Institutional Hero Header */}
             <div className="rounded-2xl border border-[#E7E3DA] bg-white p-5">
@@ -984,7 +1006,11 @@ export function App() {
             </div>
 
             {toast && (
-              <div className="rounded-xl border border-[#1D3754]/20 bg-[#EEF2F7] px-4 py-2.5 text-xs font-medium text-[#1D3754]">
+              <div
+                role="status"
+                aria-live="polite"
+                className="rounded-xl border border-[#1D3754]/20 bg-[#EEF2F7] px-4 py-2.5 text-xs font-medium text-[#1D3754]"
+              >
                 {toast}
               </div>
             )}
@@ -1079,11 +1105,16 @@ export function App() {
         <div className="pointer-events-none fixed bottom-0 left-0 right-0 z-20 lg:left-[264px]">
           <div className="mx-auto max-w-4xl px-5 pb-3 pt-6 bg-gradient-to-t from-[#FAF9F6] via-[#FAF9F6]/95 to-transparent">
             {assistantBanner && (
-              <div className="pointer-events-auto mb-2 flex items-start justify-between gap-3 rounded-xl border border-[#D4DCE8] bg-white px-4 py-2.5 text-xs text-[#1A2433] shadow-sm">
+              <div
+                role="status"
+                aria-live="polite"
+                className="pointer-events-auto mb-2 flex items-start justify-between gap-3 rounded-xl border border-[#D4DCE8] bg-white px-4 py-2.5 text-xs text-[#1A2433] shadow-sm"
+              >
                 <p className="leading-relaxed">{assistantBanner}</p>
                 <button
+                  type="button"
                   onClick={() => setAssistantBanner(null)}
-                  className="text-[11px] font-medium text-slate-400 hover:text-slate-700"
+                  className="text-[11px] font-medium text-slate-600 hover:text-slate-900"
                 >
                   Dismiss
                 </button>
@@ -1098,8 +1129,9 @@ export function App() {
                 type="text"
                 value={promptInput}
                 onChange={(e) => setPromptInput(e.target.value)}
+                aria-label="Ask about this case or an RBI safeguard"
                 placeholder="Ask about this case or an RBI safeguard..."
-                className="w-full bg-transparent text-sm text-[#1A2433] placeholder-slate-400 focus:outline-none"
+                className="w-full bg-transparent text-sm text-[#1A2433] placeholder-slate-500 focus:outline-none"
               />
               <div className="mt-2.5 flex items-center justify-between text-[11px] text-slate-500">
                 <span className="inline-flex items-center gap-1.5">
@@ -1125,7 +1157,7 @@ export function App() {
               </div>
             </form>
 
-            <div className="pointer-events-auto mt-1.5 flex items-center justify-between px-1 text-[10px] text-slate-400">
+            <div className="pointer-events-auto mt-1.5 flex items-center justify-between px-1 text-[10px] text-slate-600">
               <span>Independent project · Not affiliated with RBI · Not legal advice.</span>
               <button
                 onClick={() => setLegalOpen(true)}

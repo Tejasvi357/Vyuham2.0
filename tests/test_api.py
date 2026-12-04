@@ -35,6 +35,14 @@ def test_health_and_metrics_endpoints(client: TestClient) -> None:
     assert m["F1-Score"] >= 90.0
     assert m["clean_cashflow_preserved_pct"] >= 95.0
 
+    alerts_res = client.get("/api/alerts?limit=10")
+    assert alerts_res.status_code == 200
+    alerts = alerts_res.json()["alerts"]
+    assert len(alerts) >= 3
+    priorities = [a["priority_value"] for a in alerts]
+    assert priorities == sorted(priorities, reverse=True)
+    assert all(isinstance(a["signals"], list) and len(a["signals"]) >= 1 for a in alerts)
+
 
 def test_all_six_scenarios_score_and_feedback_adaptation(client: TestClient) -> None:
     demos_res = client.get("/api/demo/scenarios")
@@ -58,6 +66,9 @@ def test_all_six_scenarios_score_and_feedback_adaptation(client: TestClient) -> 
         else:
             assert body["predicted_fraud"] == 1
             assert body["held_amount"] > 0.0
+            assert len(body["signals"]) >= 1
+            node_types = {n["node_type"] for n in body["connection_analyzer"]["nodes"]}
+            assert "Device/IP" in node_types
 
     assert typologies_seen == {
         "COORDINATED_TXN",

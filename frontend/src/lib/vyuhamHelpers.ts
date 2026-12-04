@@ -1,3 +1,4 @@
+import { RBI_SLA_THRESHOLDS } from '../constants/cases';
 import type { AlertItem, HoldCase } from '../types';
 
 export type RiskSeverity = AlertItem['severity'];
@@ -19,11 +20,11 @@ export interface SlaMilestone {
 }
 
 export const RBI_SLA_MILESTONES: readonly SlaMilestone[] = [
-  { key: 'day0', label: 'Day 0 Hold', sub: 'LIBR Lien Placed', stageDays: 0 },
+  { key: 'day0', label: 'Day 0 Hold', sub: 'LIBR Lien Placed', stageDays: RBI_SLA_THRESHOLDS.DAY_0_HOLD },
   { key: 'cust7', label: '7-Day Customer', sub: 'Proof Window', stageDays: 3 },
   { key: 'bank7', label: '7-Day Bank', sub: 'Compliance Review', stageDays: 6 },
-  { key: 'pol30', label: '30-Day Police', sub: 'NCRP / PIN Referral', stageDays: 8 },
-  { key: 'rel31', label: 'Day-31 Auto-Release', sub: 'Statutory Cap', stageDays: 31 },
+  { key: 'pol30', label: '30-Day Police', sub: 'NCRP / PIN Referral', stageDays: RBI_SLA_THRESHOLDS.CUSTOMER_PROOF_DAYS + 1 },
+  { key: 'rel31', label: 'Day-31 Auto-Release', sub: 'Statutory Cap', stageDays: RBI_SLA_THRESHOLDS.AUTO_RELEASE_DAY },
 ] as const;
 
 function finiteOrZero(value: unknown): number {
@@ -113,7 +114,14 @@ export function resolveSlaStageDetails(
 } {
   if (!holdCase) {
     const safeDay = Math.max(0, finiteOrZero(currentDay));
-    const fallbackIdx = safeDay >= 31 ? 4 : safeDay >= 8 ? 3 : safeDay >= 1 ? 1 : 0;
+    const fallbackIdx =
+      safeDay >= RBI_SLA_THRESHOLDS.AUTO_RELEASE_DAY
+        ? 4
+        : safeDay > RBI_SLA_THRESHOLDS.CUSTOMER_PROOF_DAYS
+        ? 3
+        : safeDay >= 1
+        ? 1
+        : 0;
     return {
       activeIndex: fallbackIdx,
       milestone: RBI_SLA_MILESTONES[fallbackIdx],
@@ -126,7 +134,7 @@ export function resolveSlaStageDetails(
   const isAutoReleased =
     holdCase.status === 'CLEARED' ||
     holdCase.officer_decision?.action === 'AUTO_RELEASE_DAY31' ||
-    daysElapsed >= 31;
+    daysElapsed >= RBI_SLA_THRESHOLDS.AUTO_RELEASE_DAY;
 
   let activeIndex = 0;
   if (isAutoReleased) {

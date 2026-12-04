@@ -79,7 +79,10 @@ export const InvestigatorAuthGate: React.FC<InvestigatorAuthGateProps> = ({
       </p>
 
       {error && (
-        <div className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs text-rose-800">
+        <div
+          role="alert"
+          className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs text-rose-800"
+        >
           {error}
         </div>
       )}
@@ -105,8 +108,11 @@ export const InvestigatorAuthGate: React.FC<InvestigatorAuthGateProps> = ({
 
         <form onSubmit={handleEmailAuth} className="space-y-3">
           <div>
-            <label className="block text-[11px] font-medium text-slate-600">Officer Email</label>
+            <label htmlFor="officer-email" className="block text-[11px] font-medium text-slate-600">
+              Officer Email
+            </label>
             <input
+              id="officer-email"
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -115,8 +121,11 @@ export const InvestigatorAuthGate: React.FC<InvestigatorAuthGateProps> = ({
             />
           </div>
           <div>
-            <label className="block text-[11px] font-medium text-slate-600">Password</label>
+            <label htmlFor="officer-password" className="block text-[11px] font-medium text-slate-600">
+              Password
+            </label>
             <input
+              id="officer-password"
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
