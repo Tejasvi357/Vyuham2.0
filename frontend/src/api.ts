@@ -15,16 +15,25 @@ export const API_BASE =
   (import.meta.env.VITE_API_BASE as string) ||
   'http://localhost:8000';
 
+const REQUEST_TIMEOUT_MS = 8000;
+
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
-  const res = await fetch(`${API_BASE}${path}`, {
-    headers: { 'Content-Type': 'application/json', ...(options?.headers || {}) },
-    ...options,
-  });
-  if (!res.ok) {
-    const errText = await res.text();
-    throw new Error(errText || `HTTP ${res.status}`);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    const res = await fetch(`${API_BASE}${path}`, {
+      headers: { 'Content-Type': 'application/json', ...(options?.headers || {}) },
+      signal: controller.signal,
+      ...options,
+    });
+    if (!res.ok) {
+      const errText = await res.text();
+      throw new Error(errText || `HTTP ${res.status}`);
+    }
+    return res.json() as Promise<T>;
+  } finally {
+    clearTimeout(timer);
   }
-  return res.json() as Promise<T>;
 }
 
 export const api = {
@@ -107,6 +116,7 @@ export const api = {
     officer_action?: string;
     officer_name?: string;
     notes?: string;
+    target_stage?: string;
   }) =>
     request<{
       status: string;

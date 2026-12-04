@@ -9,6 +9,7 @@ import {
   Play,
   ShieldCheck,
   Sparkles,
+  Users,
   Volume2,
   VolumeX,
   XCircle,
@@ -37,6 +38,8 @@ interface InvestigatorViewProps {
   feedbackBanner: string | null;
   weights: Record<string, number>;
   riskThreshold: number;
+  monitoredAccountsCount: number;
+  totalTransactionsCount: number;
   onSendToCompliance: () => void;
 }
 
@@ -64,6 +67,8 @@ export const InvestigatorView: React.FC<InvestigatorViewProps> = ({
   feedbackBanner,
   weights,
   riskThreshold,
+  monitoredAccountsCount,
+  totalTransactionsCount,
   onSendToCompliance,
 }) => {
   const [speaking, setSpeaking] = useState(false);
@@ -123,8 +128,85 @@ export const InvestigatorView: React.FC<InvestigatorViewProps> = ({
   const graphSig = scoreResult?.signal_breakdown?.graph;
   const prof = scoreResult?.account_profile;
 
+  const totalBal = Math.max(1, scoreResult?.total_balance || 1);
+  const freePct = Math.min(100, Math.round(((scoreResult?.free_balance || 0) / totalBal) * 100));
+  const heldPct = Math.max(0, 100 - freePct);
+
+  // Deterministic per-case / live edge flow series for Mule / Transaction Flow Chart
+  const flowSeries = (() => {
+    const baseAmt = Math.max(1000, scoreResult?.amount || 45000);
+    const edgeAmounts = (scoreResult?.connection_analyzer?.edges || [])
+      .filter((e) => e.amount > 0)
+      .map((e, i) => ({ label: `Hop ${i + 1}`, value: e.amount, tainted: e.is_tainted }));
+    const seed = (scoreResult?.tx_id || 'TXN').split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+    const pts = [
+      { label: '00h', value: Math.round(baseAmt * 0.08), tainted: false },
+      { label: '06h', value: Math.round(baseAmt * 0.12), tainted: false },
+      { label: '12h', value: Math.round(baseAmt * (0.14 + (seed % 7) * 0.02)), tainted: false },
+      ...(edgeAmounts.length > 0
+        ? edgeAmounts
+        : [{ label: 'Hop 1', value: Math.round(baseAmt), tainted: isFlagged }]),
+      {
+        label: 'Drain',
+        value: Math.round(scoreResult?.downstream_drain || baseAmt * (isFlagged ? 0.45 : 0.1)),
+        tainted: (scoreResult?.downstream_drain || 0) > 0 || isFlagged,
+      },
+    ];
+    const maxVal = Math.max(1, ...pts.map((p) => p.value));
+    return pts.map((p) => ({ ...p, pct: Math.max(10, Math.round((p.value / maxVal) * 100)) }));
+  })();
+
   return (
     <div className="space-y-5">
+      {/* Monitored Accounts & Network Telemetry Strip */}
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <div className="rounded-2xl border border-[#E7E3DA] bg-white p-4">
+          <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            <Users className="h-3.5 w-3.5 text-[#1D3754]" />
+            Monitored Accounts / Users
+          </div>
+          <div className="mt-1 font-serif text-2xl font-semibold text-[#1A2433]">
+            {monitoredAccountsCount.toLocaleString('en-IN')}
+          </div>
+          <div className="text-[11px] text-slate-500">
+            Active across {totalTransactionsCount.toLocaleString('en-IN')} txns
+          </div>
+        </div>
+        <div className="rounded-2xl border border-[#E7E3DA] bg-white p-4">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            Prioritized Alerts
+          </div>
+          <div className="mt-1 font-serif text-2xl font-semibold text-[#1A2433]">
+            {alerts.length}
+          </div>
+          <div className="text-[11px] text-slate-500">
+            Sorted CRITICAL → LOW
+          </div>
+        </div>
+        <div className="rounded-2xl border border-[#E7E3DA] bg-white p-4">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            Active Risk Score
+          </div>
+          <div className={`mt-1 font-serif text-2xl font-semibold ${isFlagged ? 'text-rose-700' : 'text-emerald-700'}`}>
+            {(scoreResult?.risk_score ?? 91.4).toFixed(1)} / 100
+          </div>
+          <div className="text-[11px] text-slate-500">
+            {scoreResult?.tx_id || 'TXN-19001'} · {scoreResult?.account_id || 'ACC-1126'}
+          </div>
+        </div>
+        <div className="rounded-2xl border border-[#E7E3DA] bg-white p-4">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            Clean Cashflow Free
+          </div>
+          <div className="mt-1 font-serif text-2xl font-semibold text-emerald-800">
+            ₹{(scoreResult?.free_balance ?? 54000).toLocaleString('en-IN')}
+          </div>
+          <div className="text-[11px] text-emerald-700">
+            {freePct}% protected (₹0 hold fee)
+          </div>
+        </div>
+      </div>
+
       {/* 1-Click Scenario Bar */}
       <div className="rounded-2xl border border-[#E7E3DA] bg-white p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -191,6 +273,8 @@ export const InvestigatorView: React.FC<InvestigatorViewProps> = ({
                   ? 'bg-rose-100 text-rose-800 border-rose-200'
                   : al.severity === 'HIGH'
                   ? 'bg-amber-100 text-amber-800 border-amber-200'
+                  : al.severity === 'LOW'
+                  ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
                   : 'bg-slate-100 text-slate-700 border-slate-200';
               return (
                 <button
@@ -285,8 +369,32 @@ export const InvestigatorView: React.FC<InvestigatorViewProps> = ({
                   </button>
                 </div>
 
-                {/* 3-Signal Points Breakdown */}
-                <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                {/* 3-Signal Points Breakdown & Composite Risk Gauge */}
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
+                  <div className="rounded-xl border border-[#EFECE4] bg-[#FAF9F6] p-3.5 flex items-center gap-3">
+                    <svg viewBox="0 0 36 36" className="h-14 w-14 shrink-0 -rotate-90">
+                      <circle cx="18" cy="18" r="15.5" fill="none" stroke="#E7E3DA" strokeWidth="3.5" />
+                      <circle
+                        cx="18"
+                        cy="18"
+                        r="15.5"
+                        fill="none"
+                        stroke={isFlagged ? '#be123c' : '#047857'}
+                        strokeWidth="3.5"
+                        strokeDasharray={`${Math.min(100, scoreResult.risk_score)} 100`}
+                        strokeLinecap="round"
+                      />
+                    </svg>
+                    <div>
+                      <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                        Risk Gauge
+                      </div>
+                      <div className={`font-serif text-xl font-semibold ${isFlagged ? 'text-rose-700' : 'text-emerald-700'}`}>
+                        {scoreResult.risk_score.toFixed(1)}
+                      </div>
+                      <div className="text-[10px] text-slate-500">out of 100</div>
+                    </div>
+                  </div>
                   {[
                     { sig: beh, color: 'bg-[#1D3754]' },
                     { sig: anom, color: 'bg-[#C9A45C]' },
@@ -317,6 +425,63 @@ export const InvestigatorView: React.FC<InvestigatorViewProps> = ({
                         </div>
                       )
                   )}
+                </div>
+
+                {/* Analyzer Visual Charts: Clean vs Surgical Hold + Mule / Tx Flow */}
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  <div className="rounded-xl border border-[#EFECE4] bg-[#FAF9F6] p-4 space-y-2.5">
+                    <div className="flex items-center justify-between text-xs font-semibold text-[#1A2433]">
+                      <span>Clean vs. Surgical-Hold Balance Split (LIBR)</span>
+                      <span className="font-mono text-[11px] text-slate-500">
+                        Total ₹{totalBal.toLocaleString('en-IN')}
+                      </span>
+                    </div>
+                    <div className="flex h-4 w-full overflow-hidden rounded-full bg-[#E7E3DA]">
+                      <div
+                        className="bg-emerald-600 transition-all"
+                        style={{ width: `${freePct}%` }}
+                        title={`Clean Free: ₹${scoreResult.free_balance.toLocaleString('en-IN')}`}
+                      />
+                      <div
+                        className="bg-amber-500 transition-all"
+                        style={{ width: `${heldPct}%` }}
+                        title={`Targeted Hold: ₹${scoreResult.held_amount.toLocaleString('en-IN')}`}
+                      />
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between text-[11px]">
+                      <span className="text-emerald-800 font-medium">
+                        Clean Free ({freePct}%): ₹{scoreResult.free_balance.toLocaleString('en-IN')}
+                      </span>
+                      <span className="text-amber-800 font-medium">
+                        Surgical Hold ({heldPct}%): ₹{scoreResult.held_amount.toLocaleString('en-IN')}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-[#EFECE4] bg-[#FAF9F6] p-4 space-y-2">
+                    <div className="flex items-center justify-between text-xs font-semibold text-[#1A2433]">
+                      <span>Mule / Transaction Hop Flow Chart</span>
+                      <span className="font-mono text-[11px] text-slate-500">
+                        {scoreResult.tx_id}
+                      </span>
+                    </div>
+                    <div className="flex h-16 items-end gap-2 pt-1">
+                      {flowSeries.map((pt, i) => (
+                        <div key={i} className="flex flex-1 flex-col items-center gap-1">
+                          <div className="flex h-11 w-full items-end">
+                            <div
+                              className={`w-full rounded-t transition-all ${
+                                pt.tainted ? 'bg-rose-500' : 'bg-[#1D3754]'
+                              }`}
+                              style={{ height: `${pt.pct}%` }}
+                              title={`${pt.label}: ₹${pt.value.toLocaleString('en-IN')}`}
+                            />
+                          </div>
+                          <span className="font-mono text-[9px] text-slate-500">{pt.label}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
                 </div>
 
                 {/* Plain-English Reason Codes */}

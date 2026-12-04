@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   CheckCircle2,
+  Download,
   FileCheck2,
   Mic,
   MicOff,
@@ -8,11 +9,13 @@ import {
   Printer,
   Receipt,
   Search,
+  Send,
   ShieldCheck,
   Upload,
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import { buildFallbackReceipt } from '../fallbackData';
 import { speakGuidance, startSpeechRecognition, stopSpeaking } from '../voice';
 import type { CopilotBriefResponse, HoldCase, ReceiptResponse, ScoreResponse } from '../types';
 
@@ -24,7 +27,9 @@ interface CustomerClarityViewProps {
   copilotBrief: CopilotBriefResponse | null;
   lang: 'en-IN' | 'ta-IN';
   onToggleLang: (lang: 'en-IN' | 'ta-IN') => void;
-  chatMessages: Array<{ role: 'user' | 'assistant'; text: string; lang?: string }>;
+  autoSpeak: boolean;
+  onToggleAutoSpeak: (enabled: boolean) => void;
+  chatMessages: Array<{ role: 'user' | 'assistant'; text: string; lang?: string; source?: string }>;
   onAskQuestion: (q: string, overrideLang?: 'en-IN' | 'ta-IN') => void;
   onSubmitProof: (payload: {
     doc_type: string;
@@ -45,6 +50,8 @@ export const CustomerClarityView: React.FC<CustomerClarityViewProps> = ({
   copilotBrief,
   lang,
   onToggleLang,
+  autoSpeak,
+  onToggleAutoSpeak,
   chatMessages,
   onAskQuestion,
   onSubmitProof,
@@ -54,6 +61,7 @@ export const CustomerClarityView: React.FC<CustomerClarityViewProps> = ({
 }) => {
   const [lookupQuery, setLookupQuery] = useState('');
   const [lookupStatus, setLookupStatus] = useState<string | null>(null);
+  const [customerInput, setCustomerInput] = useState('');
   const [speakingLang, setSpeakingLang] = useState<'en-IN' | 'ta-IN' | null>(null);
   const [listening, setListening] = useState(false);
   const [docType, setDocType] = useState('Salary Slip / Employment Proof');
@@ -137,8 +145,47 @@ export const CustomerClarityView: React.FC<CustomerClarityViewProps> = ({
     }
   };
 
+  const displayedReceipt: ReceiptResponse | null =
+    receipt && (!activeCase || receipt.case_id === activeCase.case_id)
+      ? receipt
+      : activeCase
+      ? buildFallbackReceipt(activeCase)
+      : null;
+
+  const handleDownloadReceipt = () => {
+    if (!displayedReceipt) return;
+    const blob = new Blob([displayedReceipt.html], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${displayedReceipt.case_id}-${displayedReceipt.doc_type}.html`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="space-y-5">
+      {/* Confirmation Banner (Always Visible) */}
+      <div
+        className={`rounded-2xl border px-4 py-3 text-xs flex flex-wrap items-center justify-between gap-2 ${
+          activeCase?.proof
+            ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
+            : 'border-[#D4DCE8] bg-[#EEF2F7] text-[#1D3754]'
+        }`}
+      >
+        <div className="flex items-center gap-2 font-medium">
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" />
+          <span>
+            {activeCase?.proof
+              ? `Confirmed: Source-of-funds proof (${activeCase.proof.sha256_ref}) received for ${caseLabel}. Clean balance ₹${freeAmt.toLocaleString('en-IN')} stays unlocked at ₹0 hold fee.`
+              : `Confirmed: RBI Targeted Protection active for ${caseLabel}. ₹${freeAmt.toLocaleString('en-IN')} clean funds remain 100% spendable at ₹0 hold fee.`}
+          </span>
+        </div>
+        <span className="font-mono text-[11px] font-semibold">
+          RBI/2026-27/311–316
+        </span>
+      </div>
+
       {/* 0. Public Account / Case ID Lookup (No Investigator Sign-In Required) */}
       <form
         onSubmit={handleLookup}
@@ -322,36 +369,85 @@ export const CustomerClarityView: React.FC<CustomerClarityViewProps> = ({
             </div>
           </div>
 
-          {/* Quick Questions & Voice Mic */}
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              onClick={handleMic}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition ${
-                listening
-                  ? 'border-rose-300 bg-rose-50 text-rose-800'
-                  : 'border-[#1D3754] bg-[#1D3754] text-white hover:bg-[#162C44]'
-              }`}
+          {/* Quick Questions, Voice Mic & Inline Copilot Input (gemini-3.8-flash) */}
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                onClick={handleMic}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition ${
+                  listening
+                    ? 'border-rose-300 bg-rose-50 text-rose-800'
+                    : 'border-[#1D3754] bg-[#1D3754] text-white hover:bg-[#162C44]'
+                }`}
+              >
+                {listening ? <MicOff className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
+                {listening ? 'Listening…' : `Voice Ask (${lang})`}
+              </button>
+              <button
+                type="button"
+                onClick={() => onToggleAutoSpeak(!autoSpeak)}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition ${
+                  autoSpeak
+                    ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                    : 'border-[#E7E3DA] bg-[#FAF9F6] text-slate-600'
+                }`}
+              >
+                {autoSpeak ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+                {autoSpeak ? 'Speak AI Replies: ON' : 'Speak AI Replies: OFF'}
+              </button>
+              <button
+                onClick={() => onAskQuestion('Can I still pay my rent and EMIs?', 'en-IN')}
+                className="rounded-full border border-[#E7E3DA] bg-[#FAF9F6] px-3 py-1.5 text-xs text-slate-700 hover:bg-white"
+              >
+                Can I pay rent &amp; EMIs?
+              </button>
+              <button
+                onClick={() => onAskQuestion('என் சம்பள பணத்தை எடுக்க முடியுமா?', 'ta-IN')}
+                className="rounded-full border border-[#E7E3DA] bg-[#FAF9F6] px-3 py-1.5 text-xs text-slate-700 hover:bg-white"
+              >
+                தமிழில் கேட்க
+              </button>
+            </div>
+
+            {voiceTranscript && (
+              <div className="rounded-xl border border-[#D4DCE8] bg-[#F7F9FC] px-3 py-1.5 text-[11px] text-[#1D3754]">
+                Voice Transcript: <strong>&ldquo;{voiceTranscript}&rdquo;</strong>
+              </div>
+            )}
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!customerInput.trim()) return;
+                onAskQuestion(customerInput, lang);
+                setCustomerInput('');
+              }}
+              className="flex items-center gap-2"
             >
-              {listening ? <MicOff className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
-              {listening ? 'Listening…' : `Voice Ask (${lang})`}
-            </button>
-            <button
-              onClick={() => onAskQuestion('Can I still pay my rent and EMIs?', 'en-IN')}
-              className="rounded-full border border-[#E7E3DA] bg-[#FAF9F6] px-3 py-1.5 text-xs text-slate-700 hover:bg-white"
-            >
-              Can I pay rent &amp; EMIs?
-            </button>
-            <button
-              onClick={() => onAskQuestion('என் சம்பள பணத்தை எடுக்க முடியுமா?', 'ta-IN')}
-              className="rounded-full border border-[#E7E3DA] bg-[#FAF9F6] px-3 py-1.5 text-xs text-slate-700 hover:bg-white"
-            >
-              தமிழில் கேட்க
-            </button>
+              <input
+                type="text"
+                value={customerInput}
+                onChange={(e) => setCustomerInput(e.target.value)}
+                placeholder={
+                  lang === 'ta-IN'
+                    ? 'தமிழில் அல்லது ஆங்கிலத்தில் கேள்வி கேளுங்கள் (gemini-3.8-flash)…'
+                    : 'Ask Vyuham AI (gemini-3.8-flash) about your hold or 7-day proof…'
+                }
+                className="flex-1 rounded-xl border border-[#E7E3DA] bg-[#FAF9F6] px-3 py-2 text-xs text-[#1A2433] focus:border-[#1D3754] focus:outline-none"
+              />
+              <button
+                type="submit"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#1D3754] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#162C44]"
+              >
+                <Send className="h-3.5 w-3.5" />
+                Ask AI
+              </button>
+            </form>
           </div>
 
           {/* Conversation Thread */}
           {chatMessages.length > 0 && (
-            <div className="vyuham-scroll max-h-48 space-y-2 overflow-y-auto border-t border-[#EFECE4] pt-3">
+            <div className="vyuham-scroll max-h-52 space-y-2 overflow-y-auto border-t border-[#EFECE4] pt-3">
               {chatMessages.map((m, idx) => (
                 <div
                   key={idx}
@@ -361,6 +457,11 @@ export const CustomerClarityView: React.FC<CustomerClarityViewProps> = ({
                       : 'mr-4 border border-[#EFECE4] bg-[#FAF9F6] text-[#1A2433]'
                   }`}
                 >
+                  {m.role === 'assistant' && (
+                    <div className="mb-0.5 font-mono text-[10px] font-semibold text-[#1D3754]">
+                      Vyuham Copilot ({m.source || 'gemini-3.8-flash'})
+                    </div>
+                  )}
                   {m.text}
                 </div>
               ))}
@@ -451,41 +552,56 @@ export const CustomerClarityView: React.FC<CustomerClarityViewProps> = ({
             </div>
           </div>
 
-          {/* Official Receipt Viewer */}
-          {receipt && (
+          {/* Official Zero-Fee Hold Receipt Card (Always Visible) */}
+          {displayedReceipt && (
             <div className="rounded-2xl border border-[#D4DCE8] bg-[#F7F9FC] p-4 space-y-2.5">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-xs font-semibold text-[#1D3754]">
                   <FileCheck2 className="h-4 w-4" />
-                  <span>{String(receipt.payload.document_type || receipt.doc_type).replace('_', ' ')}</span>
+                  <span>
+                    Official Zero-Fee Hold Receipt ·{' '}
+                    {String(displayedReceipt.payload.document_type || displayedReceipt.doc_type).replace(/_/g, ' ')}
+                  </span>
                 </div>
-                <button
-                  onClick={() => {
-                    const win = window.open('', '_blank', 'width=720,height=560');
-                    if (win) {
-                      win.document.write(receipt.html);
-                      win.document.close();
-                    }
-                  }}
-                  className="inline-flex items-center gap-1 rounded-lg border border-[#D4DCE8] bg-white px-2.5 py-1 text-[11px] font-medium text-[#1D3754]"
-                >
-                  <Printer className="h-3 w-3" />
-                  Print HTML
-                </button>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    onClick={handleDownloadReceipt}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#D4DCE8] bg-white px-2.5 py-1 text-[11px] font-medium text-[#1D3754] hover:bg-[#EEF2F7]"
+                  >
+                    <Download className="h-3 w-3" />
+                    Download
+                  </button>
+                  <button
+                    onClick={() => {
+                      const win = window.open('', '_blank', 'width=720,height=560');
+                      if (win) {
+                        win.document.write(displayedReceipt.html);
+                        win.document.close();
+                      }
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#D4DCE8] bg-white px-2.5 py-1 text-[11px] font-medium text-[#1D3754] hover:bg-[#EEF2F7]"
+                  >
+                    <Printer className="h-3 w-3" />
+                    Print
+                  </button>
+                </div>
               </div>
               <div className="text-xs text-slate-700 space-y-1">
                 <div>
-                  Case: <strong>{receipt.case_id}</strong> · Account:{' '}
-                  <strong>{receipt.case.account_id}</strong> · Status:{' '}
-                  <strong>{receipt.case.status}</strong>
+                  Case: <strong>{displayedReceipt.case_id}</strong> · Account:{' '}
+                  <strong>{displayedReceipt.case.account_id}</strong> · Status:{' '}
+                  <strong>{displayedReceipt.case.status}</strong>
                 </div>
                 <div>
-                  Held: <strong>₹{receipt.case.held_amount.toLocaleString('en-IN')}</strong> · Free:{' '}
-                  <strong>₹{receipt.case.free_balance.toLocaleString('en-IN')}</strong> · Fee:{' '}
+                  Clean Spendable: <strong>₹{displayedReceipt.case.free_balance.toLocaleString('en-IN')}</strong> · Held:{' '}
+                  <strong>₹{displayedReceipt.case.held_amount.toLocaleString('en-IN')}</strong> · Hold Fee:{' '}
                   <strong>₹0.00</strong>
                 </div>
+                <div className="text-[11px] text-slate-500">
+                  RBI Ref: {displayedReceipt.case.circular_ref}
+                </div>
                 <div className="break-all rounded-lg bg-white border border-[#E2E8F0] px-2.5 py-1.5 font-mono text-[10px] text-slate-600">
-                  SHA-256: {receipt.sha256_hash}
+                  SHA-256: {displayedReceipt.sha256_hash}
                 </div>
               </div>
             </div>

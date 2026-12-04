@@ -18,7 +18,7 @@ interface ComplianceViewProps {
   auditLog: AuditEntry[];
   metrics: MetricsResponse | null;
   onApproveHold: () => void;
-  onAdvanceClock: (days: number, officerAction?: string) => void;
+  onAdvanceClock: (days: number, officerAction?: string, targetStage?: string) => void;
   onRefreshMetrics: () => void;
   busy: boolean;
 }
@@ -189,15 +189,19 @@ export const ComplianceView: React.FC<ComplianceViewProps> = ({
           </div>
         </div>
 
-        {/* Horizontal 5-Milestone Stepper */}
+        {/* Horizontal 5-Milestone Clickable Stepper */}
         <div className="grid grid-cols-2 gap-2 md:grid-cols-5">
           {SLA_STEPS.map((st, idx) => {
             const reached = idx <= activeStepIdx;
             const current = idx === activeStepIdx;
+            const stageDays = idx === 0 ? 0 : idx === 1 ? 3 : idx === 2 ? 6 : idx === 3 ? 8 : 31;
             return (
-              <div
+              <button
                 key={st.key}
-                className={`rounded-xl border p-3 transition ${
+                type="button"
+                disabled={busy}
+                onClick={() => onAdvanceClock(stageDays, undefined, st.key)}
+                className={`rounded-xl border p-3 text-left transition hover:border-[#1D3754] disabled:opacity-60 ${
                   current
                     ? 'border-[#1D3754] bg-[#EEF2F7] ring-1 ring-[#1D3754]/20'
                     : reached
@@ -215,7 +219,7 @@ export const ComplianceView: React.FC<ComplianceViewProps> = ({
                 </div>
                 <div className="mt-1 text-xs font-semibold text-[#1A2433]">{st.label}</div>
                 <div className="text-[11px] text-slate-500">{st.sub}</div>
-              </div>
+              </button>
             );
           })}
         </div>

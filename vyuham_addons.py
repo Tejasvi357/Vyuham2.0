@@ -50,49 +50,63 @@ class VyuhamAddonsManager:
         self._seed_sample_cases()
 
     def _seed_sample_cases(self) -> None:
-        """Pre-seed 3 realistic sample cases matching the RBI 7+7+30 lifecycle."""
+        """Pre-seed 4 realistic sample cases matching the RBI 7+7+30 lifecycle."""
         samples = [
             {
                 "case_id": "VY-2026-0842",
                 "tx_id": "TXN-19001",
                 "account_id": "ACC-1126",
                 "typology": "COORDINATED_TXN",
-                "risk_score": 96.4,
+                "risk_score": 91.4,
                 "disputed_amount": 85000.0,
                 "tainted_inflow": 142000.0,
                 "downstream_drain": 57000.0,
-                "days_elapsed": 3,
+                "days_elapsed": 0,
                 "status": "HOLD_PLACED",
-                "stage_label": "Customer explanation",
+                "stage_label": "Day 0 Hold",
                 "reason": "Coordinated 4-hop mule ring transfer sharing salted HMAC device/IP with 42s dwell.",
             },
             {
-                "case_id": "VY-2026-0839",
+                "case_id": "VY-2026-0843",
                 "tx_id": "TXN-20001",
                 "account_id": "ACC-1132",
                 "typology": "ACCOUNT_TAKEOVER",
-                "risk_score": 93.8,
+                "risk_score": 84.2,
                 "disputed_amount": 64000.0,
                 "tainted_inflow": 112000.0,
                 "downstream_drain": 48000.0,
                 "days_elapsed": 5,
                 "status": "PROOF_SUBMITTED",
-                "stage_label": "Bank review",
+                "stage_label": "7-Day Bank Review",
                 "reason": "Off-hours 02:30 IST 11x baseline ATO drain from unrecognized device/IP.",
             },
             {
-                "case_id": "VY-2026-0816",
+                "case_id": "VY-2026-0844",
                 "tx_id": "TXN-21001",
                 "account_id": "ACC-1137",
                 "typology": "FAKE_MERCHANT",
-                "risk_score": 91.2,
+                "risk_score": 63.5,
                 "disputed_amount": 48500.0,
                 "tainted_inflow": 96000.0,
                 "downstream_drain": 47500.0,
                 "days_elapsed": 8,
                 "status": "POLICE_ESCALATED",
-                "stage_label": "Police referral",
+                "stage_label": "30-Day Police Referral",
                 "reason": "Fake merchant PG fan-in followed by zero-inventory sweep; Day 7 non-response.",
+            },
+            {
+                "case_id": "VY-2026-0845",
+                "tx_id": "TXN-15601",
+                "account_id": "ACC-1002",
+                "typology": "INNOCENT_SPLIT",
+                "risk_score": 18.0,
+                "disputed_amount": 0.0,
+                "tainted_inflow": 0.0,
+                "downstream_drain": 0.0,
+                "days_elapsed": 2,
+                "status": "CLEARED",
+                "stage_label": "Cleared (Innocent Split)",
+                "reason": "Legitimate group dinner split across verified home devices; ₹0 hold placed.",
             },
         ]
         for s in samples:
@@ -153,14 +167,14 @@ class VyuhamAddonsManager:
         self._log(
             actor="Vyuham 0–30d SOP Scheduler",
             action="CASE_ESCALATED_DAY7",
-            case_id="VY-2026-0816",
+            case_id="VY-2026-0844",
             details="Day 7 non-response routed to Jurisdictional Police & Cyber Cell (NCRP).",
             severity="CRITICAL",
         )
         self._log(
             actor="Customer (ACC-1132)",
             action="PROOF_SUBMITTED",
-            case_id="VY-2026-0839",
+            case_id="VY-2026-0843",
             details="Uploaded GST invoice proof within 7-day customer window; routed to Bank review.",
             severity="INFO",
         )
@@ -744,6 +758,7 @@ class VyuhamAddonsManager:
         officer_action: Optional[str] = None,
         officer_name: str = "Nodal Officer R. Venkataraman",
         notes: str = "",
+        target_stage: Optional[str] = None,
     ) -> Dict[str, Any]:
         if days < 0:
             raise ValueError("days must be >= 0")
@@ -757,6 +772,65 @@ class VyuhamAddonsManager:
             if case_id and case_id in self.cases
             else list(self.cases.values())
         )
+
+        if target_stage and case_id and case_id in self.cases:
+            c = self.cases[case_id]
+            stage = target_stage.lower().strip()
+            if stage == "day0":
+                c["days_elapsed"] = 0
+                c["placed_day"] = self.current_day
+                c["status"] = "HOLD_PLACED"
+                c["stage_label"] = "Day 0 Hold"
+            elif stage == "cust7":
+                c["days_elapsed"] = 3
+                c["placed_day"] = self.current_day - 3
+                c["status"] = "HOLD_PLACED"
+                c["stage_label"] = "7-Day Customer"
+            elif stage == "bank7":
+                c["days_elapsed"] = 6
+                c["placed_day"] = self.current_day - 6
+                c["status"] = "PROOF_SUBMITTED"
+                c["stage_label"] = "7-Day Bank"
+            elif stage == "pol30":
+                c["days_elapsed"] = 14
+                c["placed_day"] = self.current_day - 14
+                c["status"] = "POLICE_ESCALATED"
+                c["stage_label"] = "30-Day Police"
+                c["ncrp_packet"] = self._build_ncrp_packet(
+                    c,
+                    trigger_reason="SLA Stage 04 simulated: Day 7+ non-response routed to Jurisdictional Police & NCRP.",
+                )
+                auto_escalated.append(c["case_id"])
+            elif stage == "rel31":
+                released = c["held_amount"]
+                c["days_elapsed"] = 31
+                c["placed_day"] = self.current_day - 31
+                c["status"] = "CLEARED"
+                c["stage_label"] = "Day-31 Auto-Release"
+                c["held_amount"] = 0.0
+                c["free_balance"] = round(c["total_balance"], 2)
+                c["officer_decision"] = {
+                    "action": "AUTO_RELEASE_DAY31",
+                    "officer_name": "RBI 30-Day Statutory Cap Engine",
+                    "notes": "Day-31 statutory auto-release triggered under RBI/2026-27/311–316.",
+                    "decided_day": self.current_day,
+                    "released_amount": released,
+                }
+                auto_released.append(c["case_id"])
+            self._log(
+                actor="Vyuham 7+7+30 SLA Simulator",
+                action=f"SLA_STAGE_{stage.upper()}",
+                case_id=c["case_id"],
+                details=f"Simulated stage '{c['stage_label']}' (Day {c['days_elapsed']}, Status: {c['status']}).",
+                severity="WARN" if stage == "pol30" else "INFO",
+            )
+            return {
+                "current_day": self.current_day,
+                "auto_escalated_cases": auto_escalated,
+                "auto_released_cases": auto_released,
+                "cases": sorted(self.cases.values(), key=lambda x: x.get("risk_score", 0), reverse=True),
+                "audit_log": self.audit_log[:60],
+            }
 
         for c in target_cases:
             c["days_elapsed"] = max(0, self.current_day - c["placed_day"])
@@ -800,6 +874,16 @@ class VyuhamAddonsManager:
                     details=f"Day {c['days_elapsed']} statutory cap reached; ₹{released:,.2f} lien auto-released.",
                     severity="INFO",
                 )
+
+        if days > 0 and not auto_escalated and not auto_released:
+            ref_id = case_id or (target_cases[0]["case_id"] if target_cases else "SIM-CLOCK")
+            self._log(
+                actor="Vyuham 7+7+30 SLA Clock",
+                action=f"SIM_CLOCK_ADVANCED_{days}D",
+                case_id=ref_id,
+                details=f"Simulation clock advanced +{days}d to Day {self.current_day}.",
+                severity="INFO",
+            )
 
         if officer_action and case_id:
             case = self.cases.get(case_id)

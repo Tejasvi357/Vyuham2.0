@@ -16,6 +16,24 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { api } from './api';
+import {
+  FALLBACK_ALERTS,
+  FALLBACK_AUDIT_LOG,
+  FALLBACK_CASES,
+  FALLBACK_METRICS,
+  FALLBACK_SCENARIOS,
+  buildFallbackBrief,
+  buildFallbackReceipt,
+  scenarioToScoreResponse,
+} from './fallbackData';
+import {
+  normalizeAlert,
+  normalizeCase,
+  normalizeScenario,
+  normalizeScoreResponse,
+  sortCasesAndAlerts,
+} from './normalizers';
+import { speakGuidance } from './voice';
 import { auth, onAuthStateChanged, signOut, type User } from './firebase';
 import { InvestigatorAuthGate } from './components/InvestigatorAuthGate';
 import { RbiLegalModal } from './components/RbiLegalModal';
@@ -42,26 +60,30 @@ export function App() {
   const [legalOpen, setLegalOpen] = useState(false);
   const [lang, setLang] = useState<'en-IN' | 'ta-IN'>('en-IN');
 
-  const [scenarios, setScenarios] = useState<DemoScenario[]>([]);
+  const [scenarios, setScenarios] = useState<DemoScenario[]>(FALLBACK_SCENARIOS);
   const [activeScenarioId, setActiveScenarioId] = useState<string>('mule_ring');
-  const [alerts, setAlerts] = useState<AlertItem[]>([]);
-  const [scoreResult, setScoreResult] = useState<ScoreResponse | null>(null);
+  const [alerts, setAlerts] = useState<AlertItem[]>(FALLBACK_ALERTS);
+  const [scoreResult, setScoreResult] = useState<ScoreResponse | null>(() =>
+    scenarioToScoreResponse(FALLBACK_SCENARIOS[0])
+  );
   const [scoringLoading, setScoringLoading] = useState(false);
 
-  const [copilotBrief, setCopilotBrief] = useState<CopilotBriefResponse | null>(null);
+  const [copilotBrief, setCopilotBrief] = useState<CopilotBriefResponse | null>(() =>
+    buildFallbackBrief(scenarioToScoreResponse(FALLBACK_SCENARIOS[0]))
+  );
   const [briefLoading, setBriefLoading] = useState(false);
 
-  const [cases, setCases] = useState<HoldCase[]>([]);
+  const [cases, setCases] = useState<HoldCase[]>(FALLBACK_CASES);
   const [activeCaseId, setActiveCaseId] = useState<string>('VY-2026-0842');
   const [currentDay, setCurrentDay] = useState<number>(0);
-  const [auditLog, setAuditLog] = useState<AuditEntry[]>([]);
+  const [auditLog, setAuditLog] = useState<AuditEntry[]>(FALLBACK_AUDIT_LOG);
   const [weights, setWeights] = useState<Record<string, number>>({
     behavioral: 0.32,
     anomaly: 0.33,
     graph: 0.35,
   });
   const [riskThreshold, setRiskThreshold] = useState<number>(50);
-  const [metrics, setMetrics] = useState<MetricsResponse | null>(null);
+  const [metrics, setMetrics] = useState<MetricsResponse | null>(FALLBACK_METRICS);
   const [receipt, setReceipt] = useState<ReceiptResponse | null>(null);
 
   const [feedbackBanner, setFeedbackBanner] = useState<string | null>(null);
@@ -69,8 +91,9 @@ export function App() {
   const [busy, setBusy] = useState(false);
 
   const [promptInput, setPromptInput] = useState('');
+  const [autoSpeak, setAutoSpeak] = useState(true);
   const [chatMessages, setChatMessages] = useState<
-    Array<{ role: 'user' | 'assistant'; text: string; lang?: string }>
+    Array<{ role: 'user' | 'assistant'; text: string; lang?: string; source?: string }>
   >([]);
   const [assistantBanner, setAssistantBanner] = useState<string | null>(null);
 
@@ -89,80 +112,135 @@ export function App() {
 
   const refreshCasesAndAudit = useCallback(async () => {
     const res = await api.getCases();
-    setCases(res.cases);
+    const normCases = res.cases.map((c) => normalizeCase(c as unknown as Record<string, unknown>));
+    const { sortedCases } = sortCasesAndAlerts(normCases, []);
+    setCases(sortedCases);
     setCurrentDay(res.current_day);
     setAuditLog(res.audit_log);
     setWeights(res.weights);
     setRiskThreshold(res.risk_threshold);
-    return res.cases;
+    return sortedCases;
   }, []);
 
-  const runScore = useCallback(async (features: DemoScenario['features']) => {
-    setScoringLoading(true);
-    setFeedbackBanner(null);
-    try {
-      const scored = await api.scoreTransaction(features);
-      setScoreResult(scored);
-      setCopilotBrief(null);
-      return scored;
-    } finally {
-      setScoringLoading(false);
-    }
-  }, []);
+  const runScore = useCallback(
+    async (features: DemoScenario['features'], silent = false) => {
+      if (!silent) setScoringLoading(true);
+      setFeedbackBanner(null);
+      try {
+        const raw = await api.scoreTransaction(features);
+        const matched =
+          scenarios.find(
+            (s) => s.tx_id === features.tx_id || s.typology === features.typology
+          ) || FALLBACK_SCENARIOS[0];
+        const scored = normalizeScoreResponse(
+          raw as unknown as Record<string, unknown>,
+          scenarioToScoreResponse(matched)
+        );
+        setScoreResult(scored);
+        if (!silent) setCopilotBrief(null);
+        return scored;
+      } catch {
+        const matched =
+          scenarios.find(
+            (s) => s.tx_id === features.tx_id || s.typology === features.typology
+          ) || FALLBACK_SCENARIOS[0];
+        const fallbackScored = scenarioToScoreResponse(matched);
+        setScoreResult(fallbackScored);
+        setCopilotBrief(buildFallbackBrief(fallbackScored));
+        return fallbackScored;
+      } finally {
+        if (!silent) setScoringLoading(false);
+      }
+    },
+    [scenarios]
+  );
 
-  // Initial load
+  // Initial load with Promise.allSettled + resilient fallback hydration
   useEffect(() => {
     let mounted = true;
     (async () => {
-      try {
-        const [scRes, alRes, casesRes, metRes] = await Promise.all([
-          api.getScenarios(),
-          api.getAlerts(15),
-          api.getCases(),
-          api.getMetrics(),
-        ]);
-        if (!mounted) return;
-        setScenarios(scRes.scenarios);
-        setAlerts(alRes.alerts);
-        setCases(casesRes.cases);
-        setCurrentDay(casesRes.current_day);
-        setAuditLog(casesRes.audit_log);
-        setWeights(casesRes.weights);
-        setRiskThreshold(casesRes.risk_threshold);
-        setMetrics(metRes);
+      const [scSettled, alSettled, casesSettled, metSettled] = await Promise.allSettled([
+        api.getScenarios(),
+        api.getAlerts(15),
+        api.getCases(),
+        api.getMetrics(),
+      ]);
+      if (!mounted) return;
 
-        if (casesRes.cases.length > 0) {
-          setActiveCaseId(casesRes.cases[0].case_id);
-        }
-        if (scRes.scenarios.length > 0) {
-          const first = scRes.scenarios[0];
-          setActiveScenarioId(first.alias);
-          const scored = await runScore(first.features);
-          if (scored && mounted) {
-            try {
-              const brief = await api.getCopilotBrief({
-                tx_id: scored.tx_id,
-                account_id: scored.account_id,
-                source: scored.source,
-                target: scored.target,
-                amount: scored.amount,
-                typology: scored.typology,
-                risk_score: scored.risk_score,
-                predicted_fraud: scored.predicted_fraud,
-                held_amount: scored.held_amount,
-                free_balance: scored.free_balance,
-                signals: scored.signals,
-              });
-              if (mounted) setCopilotBrief(brief);
-            } catch {
-              // ignore brief error on initial load
-            }
+      const resolvedScenarios =
+        scSettled.status === 'fulfilled' && scSettled.value.scenarios.length > 0
+          ? scSettled.value.scenarios.map((s, idx) =>
+              normalizeScenario(s as unknown as Record<string, unknown>, idx)
+            )
+          : FALLBACK_SCENARIOS;
+      setScenarios(resolvedScenarios);
+
+      const rawAlerts =
+        alSettled.status === 'fulfilled' && alSettled.value.alerts.length > 0
+          ? alSettled.value.alerts.map((a) => normalizeAlert(a as unknown as Record<string, unknown>))
+          : FALLBACK_ALERTS;
+
+      const rawCases =
+        casesSettled.status === 'fulfilled' && casesSettled.value.cases.length > 0
+          ? casesSettled.value.cases.map((c) => normalizeCase(c as unknown as Record<string, unknown>))
+          : FALLBACK_CASES;
+
+      const { sortedCases, sortedAlerts } = sortCasesAndAlerts(rawCases, rawAlerts);
+      setAlerts(sortedAlerts);
+      setCases(sortedCases);
+
+      if (casesSettled.status === 'fulfilled' && casesSettled.value.cases.length > 0) {
+        setCurrentDay(casesSettled.value.current_day);
+        setAuditLog(casesSettled.value.audit_log);
+        setWeights(casesSettled.value.weights);
+        setRiskThreshold(casesSettled.value.risk_threshold);
+      } else {
+        setAuditLog(FALLBACK_AUDIT_LOG);
+      }
+
+      const defaultCase =
+        sortedCases.find((c) => c.case_id === 'VY-2026-0842') || sortedCases[0];
+      if (defaultCase) {
+        setActiveCaseId(defaultCase.case_id);
+      }
+
+      if (metSettled.status === 'fulfilled') {
+        setMetrics(metSettled.value);
+      } else {
+        setMetrics(FALLBACK_METRICS);
+      }
+
+      const anyFailed = [scSettled, alSettled, casesSettled, metSettled].some(
+        (r) => r.status === 'rejected'
+      );
+      if (anyFailed) {
+        showToast('Offline demo mode: hydrated Sample Cases & graphs from fallback data.');
+      }
+
+      const first = resolvedScenarios[0];
+      if (first) {
+        setActiveScenarioId(first.alias);
+        const scored = await runScore(first.features, true);
+        if (scored && mounted) {
+          try {
+            const brief = await api.getCopilotBrief({
+              tx_id: scored.tx_id,
+              account_id: scored.account_id,
+              source: scored.source,
+              target: scored.target,
+              amount: scored.amount,
+              typology: scored.typology,
+              risk_score: scored.risk_score,
+              predicted_fraud: scored.predicted_fraud,
+              held_amount: scored.held_amount,
+              free_balance: scored.free_balance,
+              signals: scored.signals,
+            });
+            if (mounted) setCopilotBrief(brief);
+          } catch {
+            if (mounted) setCopilotBrief(buildFallbackBrief(scored));
           }
         }
-      } catch (err) {
-        showToast(
-          `Backend connection notice: ${err instanceof Error ? err.message : 'Unable to reach :8000'}`
-        );
       }
     })();
     return () => {
@@ -195,6 +273,8 @@ export function App() {
           signals: scored.signals,
         });
         setCopilotBrief(brief);
+      } catch {
+        setCopilotBrief(buildFallbackBrief(scored));
       } finally {
         setBriefLoading(false);
       }
@@ -224,6 +304,8 @@ export function App() {
         signals: scoreResult.signals,
       });
       setCopilotBrief(brief);
+    } catch {
+      setCopilotBrief(buildFallbackBrief(scoreResult));
     } finally {
       setBriefLoading(false);
     }
@@ -248,44 +330,110 @@ export function App() {
       );
       const updatedMetrics = await api.getMetrics();
       setMetrics(updatedMetrics);
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Feedback error');
+    } catch {
+      const nextThreshold =
+        decision === 'CONFIRM_FRAUD'
+          ? Math.max(40, Number((riskThreshold - 1.5).toFixed(1)))
+          : Math.min(75, Number((riskThreshold + 2.0).toFixed(1)));
+      const nextGraphW =
+        decision === 'CONFIRM_FRAUD'
+          ? Math.min(0.55, Number((weights.graph + 0.03).toFixed(3)))
+          : Math.max(0.15, Number((weights.graph - 0.03).toFixed(3)));
+      const nextWeights = { ...weights, graph: nextGraphW };
+      setWeights(nextWeights);
+      setRiskThreshold(nextThreshold);
+      setAuditLog((prev) => [
+        {
+          audit_id: `AUD-${String(prev.length + 1).padStart(4, '0')}`,
+          day: currentDay,
+          timestamp: '2026-12-04 Live IST',
+          actor: 'Fraud Investigator',
+          action: `FEEDBACK_${decision}`,
+          case_id: scoreResult.tx_id,
+          details: `Local adaptive feedback '${decision}' recorded. New threshold=${nextThreshold}.`,
+          severity: 'INFO',
+        },
+        ...prev,
+      ]);
+      setFeedbackBanner(
+        `Adaptive update (local): ${decision} logged. New threshold: ${nextThreshold}, Graph weight: ${(
+          nextGraphW * 100
+        ).toFixed(1)}%.`
+      );
     }
   };
 
   const handleApproveHold = async () => {
     setBusy(true);
+    const targetAcc = scoreResult?.account_id || activeCase?.account_id || 'ACC-1126';
+    const amt = scoreResult?.held_amount || activeCase?.held_amount || 85000;
     try {
-      const targetAcc = scoreResult?.account_id || activeCase?.account_id || 'ACC-1126';
-      const amt = scoreResult?.held_amount || activeCase?.held_amount || 85000;
       const res = await api.createHold({
         account_id: targetAcc,
         tx_id: scoreResult?.tx_id || activeCase?.tx_id,
         amount: amt > 0 ? amt : scoreResult?.amount || 45000,
         typology: scoreResult?.typology || activeCase?.typology || 'COORDINATED_TXN',
-        risk_score: scoreResult?.risk_score || activeCase?.risk_score || 95,
+        risk_score: scoreResult?.risk_score || activeCase?.risk_score || 91.4,
         downstream_drain: scoreResult?.downstream_drain || 0,
       });
       await refreshCasesAndAudit();
-      setActiveCaseId(res.case.case_id);
+      const normCase = normalizeCase(res.case as unknown as Record<string, unknown>);
+      setActiveCaseId(normCase.case_id);
       setReceipt(res.hold_receipt);
-      showToast(`Surgical Lien ${res.case.case_id} approved (₹0 fee, 0 EMIs bounced).`);
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Unable to create hold');
+      showToast(`Surgical Lien ${normCase.case_id} approved (₹0 fee, 0 EMIs bounced).`);
+    } catch {
+      const newCaseId = `VY-2026-${Math.floor(850 + Math.random() * 140)}`;
+      const baseCase = activeCase || FALLBACK_CASES[0];
+      const created: HoldCase = {
+        ...baseCase,
+        case_id: newCaseId,
+        account_id: targetAcc,
+        tx_id: scoreResult?.tx_id || baseCase.tx_id,
+        held_amount: amt,
+        free_balance: scoreResult?.free_balance ?? baseCase.free_balance,
+        total_balance: (scoreResult?.free_balance ?? baseCase.free_balance) + amt,
+        risk_score: scoreResult?.risk_score ?? baseCase.risk_score,
+        status: 'HOLD_PLACED',
+        stage_label: 'Day 0 Hold',
+        days_elapsed: 0,
+      };
+      setCases((prev) => [created, ...prev]);
+      setActiveCaseId(newCaseId);
+      setReceipt(buildFallbackReceipt(created));
+      setAuditLog((prev) => [
+        {
+          audit_id: `AUD-${String(prev.length + 1).padStart(4, '0')}`,
+          day: currentDay,
+          timestamp: '2026-12-04 Live IST',
+          actor: 'Senior Nodal Officer',
+          action: 'TARGETED_HOLD_PLACED',
+          case_id: newCaseId,
+          details: `Approved surgical LIBR hold of ₹${amt.toLocaleString('en-IN')} on ${targetAcc}.`,
+          severity: 'WARN',
+        },
+        ...prev,
+      ]);
+      showToast(`Surgical Lien ${newCaseId} approved offline (₹0 fee, 0 EMIs bounced).`);
     } finally {
       setBusy(false);
     }
   };
 
-  const handleAdvanceClock = async (days: number, officerAction?: string) => {
+  const handleAdvanceClock = async (
+    days: number,
+    officerAction?: string,
+    targetStage?: string
+  ) => {
     setBusy(true);
     try {
       const res = await api.advanceHold({
         days,
         case_id: activeCase?.case_id,
         officer_action: officerAction,
+        target_stage: targetStage,
       });
-      setCases(res.cases);
+      const normCases = res.cases.map((c) => normalizeCase(c as unknown as Record<string, unknown>));
+      setCases(normCases);
       setCurrentDay(res.current_day);
       setAuditLog(res.audit_log);
       if (res.auto_escalated_cases.length > 0) {
@@ -298,9 +446,113 @@ export function App() {
         );
       } else if (officerAction) {
         showToast(`Officer action '${officerAction}' recorded on ${activeCase?.case_id}.`);
+      } else if (targetStage) {
+        showToast(`Simulated SLA stage '${targetStage}' for ${activeCase?.case_id}.`);
       }
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Clock advance error');
+    } catch {
+      const nextDay = currentDay + days;
+      const targetId = activeCase?.case_id || 'VY-2026-0842';
+      let actionLabel = `SIM_CLOCK_ADVANCED_${days}D`;
+      let detailMsg = `Simulation clock advanced +${days}d to Day ${nextDay}.`;
+      let sev = 'INFO';
+
+      setCurrentDay(nextDay);
+      setCases((prev) =>
+        prev.map((c) => {
+          if (c.case_id !== targetId && targetStage) return c;
+          const nextElapsed =
+            targetStage === 'day0'
+              ? 0
+              : targetStage === 'cust7'
+              ? 3
+              : targetStage === 'bank7'
+              ? 6
+              : targetStage === 'pol30'
+              ? 14
+              : targetStage === 'rel31'
+              ? 31
+              : Math.max(0, c.days_elapsed + days);
+
+          let nextStatus = c.status;
+          let nextStage = c.stage_label;
+          let nextHeld = c.held_amount;
+          let nextFree = c.free_balance;
+          let nextNcrp = c.ncrp_packet;
+
+          if (officerAction === 'approve_release' || targetStage === 'rel31' || nextElapsed >= 31) {
+            nextStatus = 'CLEARED';
+            nextStage = nextElapsed >= 31 ? 'Day-31 Auto-Release' : 'Cleared';
+            nextFree = c.total_balance;
+            nextHeld = 0;
+            actionLabel = nextElapsed >= 31 ? 'AUTO_RELEASE_DAY31' : 'OFFICER_APPROVED_RELEASE';
+            detailMsg = `${c.case_id} cleared on Day ${nextElapsed}; full ₹${nextFree.toLocaleString('en-IN')} unlocked.`;
+          } else if (
+            officerAction === 'escalate_police' ||
+            targetStage === 'pol30' ||
+            (c.status === 'HOLD_PLACED' && nextElapsed >= 7)
+          ) {
+            nextStatus = 'POLICE_ESCALATED';
+            nextStage = '30-Day Police';
+            nextNcrp = c.ncrp_packet || {
+              ncrp_ack_id: `NCRP-CFCFRMS-${c.case_id.slice(-4)}9A`,
+              fiu_str_ref: `FIU-IND-STR-2026-${c.case_id.slice(-4)}`,
+              trigger_reason: 'Day 7+ non-response / SLA escalation.',
+              escalated_day: nextDay,
+              escalated_at: '2026-12-04 Live IST',
+              circular_clause: 'RBI/2026-27/311–316 §4.2',
+              jurisdictional_police_station: c.police_jurisdiction.police_station,
+              cyber_crime_cell: c.police_jurisdiction.cyber_cell,
+              station_code: c.police_jurisdiction.station_code,
+              pin_code: c.pin_code,
+              held_amount_inr: c.held_amount,
+              free_clean_balance_inr: c.free_balance,
+              downstream_drain_inr: c.downstream_drain,
+            };
+            actionLabel = 'AUTO_POLICE_ESCALATION_DAY7';
+            detailMsg = `Day ${nextElapsed} escalation routed to ${c.police_jurisdiction.police_station}.`;
+            sev = 'CRITICAL';
+          } else if (targetStage === 'bank7') {
+            nextStatus = 'PROOF_SUBMITTED';
+            nextStage = '7-Day Bank';
+            actionLabel = 'SLA_STAGE_BANK7';
+            detailMsg = `Simulated stage '7-Day Bank' (Day ${nextElapsed}).`;
+          } else if (targetStage === 'cust7') {
+            nextStatus = 'HOLD_PLACED';
+            nextStage = '7-Day Customer';
+            actionLabel = 'SLA_STAGE_CUST7';
+            detailMsg = `Simulated stage '7-Day Customer' (Day ${nextElapsed}).`;
+          } else if (targetStage === 'day0') {
+            nextStatus = 'HOLD_PLACED';
+            nextStage = 'Day 0 Hold';
+            actionLabel = 'SLA_STAGE_DAY0';
+            detailMsg = `Simulated stage 'Day 0 Hold'.`;
+          }
+
+          return {
+            ...c,
+            days_elapsed: nextElapsed,
+            status: nextStatus,
+            stage_label: nextStage,
+            held_amount: nextHeld,
+            free_balance: nextFree,
+            ncrp_packet: nextNcrp,
+          };
+        })
+      );
+      setAuditLog((prev) => [
+        {
+          audit_id: `AUD-${String(prev.length + 1).padStart(4, '0')}`,
+          day: nextDay,
+          timestamp: '2026-12-04 Live IST',
+          actor: 'Vyuham 7+7+30 SLA Engine',
+          action: actionLabel,
+          case_id: targetId,
+          details: detailMsg,
+          severity: sev,
+        },
+        ...prev,
+      ]);
+      showToast(detailMsg);
     } finally {
       setBusy(false);
     }
@@ -322,8 +574,40 @@ export function App() {
       const rec = await api.getReceipt(res.case.case_id);
       setReceipt(rec);
       showToast(`Proof submitted for ${res.case.case_id} (${res.case.proof?.sha256_ref}).`);
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Proof submission error');
+    } catch {
+      if (activeCase) {
+        const proofRef = `DOC-${activeCase.case_id.replace(/[^A-Z0-9]/g, '')}9F2A`;
+        const updatedCase: HoldCase = {
+          ...activeCase,
+          status: 'PROOF_SUBMITTED',
+          stage_label: '7-Day Bank',
+          proof: {
+            doc_type: payload.doc_type,
+            filename: payload.filename || 'source_of_funds_proof.pdf',
+            explanation: payload.explanation,
+            voice_transcript: payload.voice_transcript,
+            sha256_ref: proofRef,
+            submitted_day: currentDay,
+            submitted_at: '2026-12-04 Live IST',
+          },
+        };
+        setCases((prev) => prev.map((c) => (c.case_id === activeCase.case_id ? updatedCase : c)));
+        setReceipt(buildFallbackReceipt(updatedCase));
+        setAuditLog((prev) => [
+          {
+            audit_id: `AUD-${String(prev.length + 1).padStart(4, '0')}`,
+            day: currentDay,
+            timestamp: '2026-12-04 Live IST',
+            actor: `Customer (${activeCase.account_id})`,
+            action: 'PROOF_SUBMITTED',
+            case_id: activeCase.case_id,
+            details: `Submitted ${payload.doc_type} (${proofRef}) via Customer Clarity Portal.`,
+            severity: 'INFO',
+          },
+          ...prev,
+        ]);
+        showToast(`Proof submitted for ${activeCase.case_id} (${proofRef}).`);
+      }
     } finally {
       setBusy(false);
     }
@@ -335,8 +619,8 @@ export function App() {
     try {
       const rec = await api.getReceipt(activeCase.case_id);
       setReceipt(rec);
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Receipt fetch error');
+    } catch {
+      setReceipt(buildFallbackReceipt(activeCase));
     } finally {
       setBusy(false);
     }
@@ -347,24 +631,49 @@ export function App() {
     if (!q) return;
     const useLang = overrideLang || lang;
     setChatMessages((prev) => [...prev, { role: 'user', text: q, lang: useLang }]);
+
+    const caseId = activeCase?.case_id || 'VY-2026-0842';
+    const held = activeCase?.held_amount ?? scoreResult?.held_amount ?? 85000;
+    const free = activeCase?.free_balance ?? scoreResult?.free_balance ?? 54000;
+    const station =
+      activeCase?.nearest_police_station ??
+      scoreResult?.nearest_police_station ??
+      'Velachery J-7 Police Station';
+    const daysEl = activeCase?.days_elapsed ?? 0;
+
+    let answerText = '';
+    let sourceTag = 'gemini-3.8-flash';
     try {
       const res = await api.askCopilot({
         question: q,
         case_id: activeCase?.case_id,
         lang: useLang,
         context: {
-          case_id: activeCase?.case_id,
-          held_amount: activeCase?.held_amount ?? scoreResult?.held_amount ?? 0,
-          free_balance: activeCase?.free_balance ?? scoreResult?.free_balance ?? 0,
-          police_station:
-            activeCase?.nearest_police_station ?? scoreResult?.nearest_police_station ?? '',
-          days_elapsed: activeCase?.days_elapsed ?? 0,
+          case_id: caseId,
+          held_amount: held,
+          free_balance: free,
+          police_station: station,
+          days_elapsed: daysEl,
         },
       });
-      setChatMessages((prev) => [...prev, { role: 'assistant', text: res.answer, lang: useLang }]);
-      setAssistantBanner(res.answer);
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Assistant error');
+      answerText = res.answer;
+      sourceTag = res.source || 'gemini-3.8-flash';
+    } catch {
+      sourceTag = 'offline_fallback';
+      if (useLang.startsWith('ta')) {
+        answerText = `${caseId} தொடர்பாக: சர்ச்சைக்குரிய ₹${held.toLocaleString('en-IN')} மட்டுமே தற்காலிக கட்டணமில்லா நிறுத்தத்தில் உள்ளது. உங்கள் சுத்தமான இருப்பு ₹${free.toLocaleString('en-IN')} வாடகை, மளிகை மற்றும் EMI-க்கு தடையின்றி பயன்படுத்தலாம். 7 நாட்களுக்குள் ஆதாரம் சமர்ப்பிக்கவும்.`;
+      } else {
+        answerText = `Under RBI/2026-27/311–316 for ${caseId}, only ₹${held.toLocaleString('en-IN')} is on a ₹0-fee targeted hold. Your clean balance of ₹${free.toLocaleString('en-IN')} stays 100% spendable for rent, groceries, and EMIs (7-day proof window, routed to ${station} only on non-response).`;
+      }
+    }
+
+    setChatMessages((prev) => [
+      ...prev,
+      { role: 'assistant', text: answerText, lang: useLang, source: sourceTag },
+    ]);
+    setAssistantBanner(answerText);
+    if (autoSpeak) {
+      speakGuidance(answerText, useLang, useLang === 'ta-IN' ? 0.9 : 0.96, 1.0);
     }
   };
 
@@ -719,6 +1028,8 @@ export function App() {
                 feedbackBanner={feedbackBanner}
                 weights={weights}
                 riskThreshold={riskThreshold}
+                monitoredAccountsCount={metrics?.dataset_summary?.total_accounts ?? 150}
+                totalTransactionsCount={metrics?.dataset_summary?.total_transactions ?? 8900}
                 onSendToCompliance={() => setPortal('compliance')}
               />
             )}
@@ -733,8 +1044,12 @@ export function App() {
                 onApproveHold={handleApproveHold}
                 onAdvanceClock={handleAdvanceClock}
                 onRefreshMetrics={async () => {
-                  const m = await api.getMetrics();
-                  setMetrics(m);
+                  try {
+                    const m = await api.getMetrics();
+                    setMetrics(m);
+                  } catch {
+                    // keep fallback metrics
+                  }
                 }}
                 busy={busy}
               />
@@ -749,6 +1064,8 @@ export function App() {
                 copilotBrief={copilotBrief}
                 lang={lang}
                 onToggleLang={setLang}
+                autoSpeak={autoSpeak}
+                onToggleAutoSpeak={setAutoSpeak}
                 chatMessages={chatMessages}
                 onAskQuestion={handleAskQuestion}
                 onSubmitProof={handleSubmitProof}

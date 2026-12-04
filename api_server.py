@@ -154,6 +154,7 @@ class AdvanceHoldRequest(BaseModel):
     officer_action: Optional[str] = None  # "approve_release" | "escalate_police"
     officer_name: str = "Nodal Officer R. Venkataraman"
     notes: str = ""
+    target_stage: Optional[str] = None
 
 
 # ---------- Helpers ----------
@@ -287,7 +288,7 @@ def list_cases() -> Dict[str, Any]:
         "current_day": addons.current_day,
         "risk_threshold": addons.risk_threshold,
         "weights": dict(addons.weights),
-        "cases": sorted(addons.cases.values(), key=lambda x: x["case_id"], reverse=True),
+        "cases": sorted(addons.cases.values(), key=lambda x: x.get("risk_score", 0), reverse=True),
         "audit_log": addons.audit_log[:60],
         "feedback_history": addons.feedback_history[-20:],
     }
@@ -609,6 +610,7 @@ def advance_hold(req: AdvanceHoldRequest) -> Dict[str, Any]:
             officer_action=req.officer_action,
             officer_name=req.officer_name,
             notes=req.notes,
+            target_stage=req.target_stage,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
