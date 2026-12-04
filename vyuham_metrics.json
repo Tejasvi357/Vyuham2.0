@@ -3,16 +3,18 @@
   "regulatory_alignment": "RBI/2026-27/311\u2013316 (Nov 27, 2026)",
   "dataset_summary": {
     "total_accounts": 150,
-    "total_transactions": 1491,
-    "test_transactions": 373,
+    "total_transactions": 8900,
+    "legitimate_transactions": 6700,
+    "fraud_transactions": 2200,
+    "test_transactions": 2225,
     "typology_counts": {
-      "CLEAN_BASELINE": 950,
-      "INNOCENT_SPLIT": 160,
-      "MONEY_LAUNDERING": 96,
-      "COORDINATED_TXN": 80,
-      "IDENTITY_THEFT": 75,
-      "FAKE_MERCHANT": 70,
-      "ACCOUNT_TAKEOVER": 60
+      "CLEAN_BASELINE": 5600,
+      "INNOCENT_SPLIT": 1100,
+      "MONEY_LAUNDERING": 460,
+      "IDENTITY_THEFT": 440,
+      "COORDINATED_TXN": 440,
+      "FAKE_MERCHANT": 440,
+      "ACCOUNT_TAKEOVER": 420
     }
   },
   "feature_columns": [
@@ -32,16 +34,34 @@
     "min_kyc_age_risk",
     "isolation_forest_anomaly_score"
   ],
+  "feature_importances": {
+    "src_out_degree": 0.1816,
+    "new_device_flag": 0.1501,
+    "rapid_passthrough": 0.138,
+    "shared_ip_accounts": 0.1375,
+    "smurf_micro_flag": 0.1273,
+    "dwell_time_sec": 0.1129,
+    "isolation_forest_anomaly_score": 0.1068,
+    "amount_ratio": 0.0177,
+    "amount_z": 0.0118,
+    "is_off_hour": 0.004,
+    "shared_device_accounts": 0.0,
+    "dst_in_degree": 0.0,
+    "fan_asymmetry": 0.0,
+    "dst_pagerank_x1k": 0.0,
+    "min_kyc_age_risk": 0.0
+  },
   "confusion_matrix_test": {
-    "tp": 95,
+    "tp": 550,
     "fp": 0,
-    "tn": 278,
+    "tn": 1675,
     "fn": 0
   },
+  "Accuracy": 100.0,
   "Precision": 100.0,
   "Recall": 100.0,
   "F1-Score": 100.0,
   "FPR": 0.0,
-  "latency_ms_per_tx": 0.0546,
+  "latency_ms_per_tx": 0.026,
   "clean_cashflow_preserved_pct": 100.0
 }
